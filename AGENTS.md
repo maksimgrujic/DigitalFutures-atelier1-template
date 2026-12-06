@@ -64,9 +64,11 @@ Six independent programs:
 - Working prototypes also carry a SCREEN block (wake lock, portrait pause
   card, rotation-lock detection) that v0/v1 do not have.
 - Owl working prototype is **shake-only** (since 2026-12-06): shaking climbs,
-  gravity floats it down, and a sharp left/right jerk nudges it slightly that
-  way (SIDE SHAKES block: own `devicemotion` listener, sign auto-calibrated
-  against gravity, flip with `SIDE_SHAKE_DIRECTION`). Tilt does nothing; its
+  gravity floats it down, and moving the phone quickly left/right pushes it
+  that way (SIDE SHAKES block: own `devicemotion` listener estimates the
+  phone's sideways speed; push = speed past `SIDE_DEADZONE`, curved by
+  `SIDE_CURVE`, times `SIDE_GAIN`; sign auto-calibrated against gravity, flip
+  with `SIDE_SHAKE_DIRECTION`). Tilt does nothing; its
   direction arrow and flip button were removed and a small climb gauge sits
   top-left instead.
 
