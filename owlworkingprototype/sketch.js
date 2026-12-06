@@ -25,9 +25,9 @@ const SIDE_SHAKE_ACCEL = 12;     // how sharp a left/right jerk must be to nudge
                                  //       p5 units like SHAKE_ACCEL (12 = ~6 m/s² real)
 const SIDE_SHAKE_COOLDOWN = 250; // ms to ignore after a jerk, so the phone's rebound the
                                  //       other way doesn't cancel it out
-const SIDE_NUDGE = 1.2;          // sideways speed added per jerk (px/frame) — each one
-                                 //       glides the owl ~20 px
-const MAX_SIDE_SPEED = 2.5;      // cap on sideways speed, keeps it a gentle drift
+const SIDE_NUDGE = 1.8;          // sideways speed added per jerk (px/frame) — each one
+                                 //       glides the owl ~34 px (was 1.2 / ~22 px)
+const MAX_SIDE_SPEED = 3.5;      // cap on sideways speed, keeps it a drift (was 2.5)
 const SIDE_FRICTION = 0.95;      // sideways glide: lower = stops sooner
 const SIDE_SHAKE_DIRECTION = 1;  // set to -1 if a left jerk sends the owl right
 const SPRITE_LEAN = 0.05;        // how much the owl banks while drifting sideways
@@ -37,7 +37,7 @@ const STAGE_ASPECT = 16 / 9;     // the play area is always this shape (landscap
 const FLOOR_FRACTION = 0.865;    // floor line as a fraction of stage height — the owl lands
                                  // on the green band's top edge and rests there
 const ANIM_FPS = 8;              // wing-flap loop speed — all 3 frames cycle constantly
-const BUILD_TAG = '2026-12-06-owlwp-d'; // bumped on every deploy (matches index.html ?v=)
+const BUILD_TAG = '2026-12-06-owlwp-e'; // bumped on every deploy (matches index.html ?v=)
 // ======================================================================
 
 const SHEET_SPRITE = 'owllibrarysprite.png';
