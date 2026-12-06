@@ -5,6 +5,8 @@
 //  Copied from owl v1 (owlv1/) on 2026-12-06 with identical feel, including
 //  the harder shake (SHAKE_ACCEL 15). Edit this folder freely; owl v0
 //  (playtest2/) and owl v1 (owlv1/) must stay unchanged.
+//  Added since the copy: screen wake lock, a pause card while the page is
+//  portrait, and rotation-lock detection (see the SCREEN block below).
 // ======================================================================
 const TILT_AXIS = 'auto';        // 'auto' = measure across whichever phone axis is
                                  //       horizontal on screen, or force 'Y' / 'X'
@@ -37,7 +39,7 @@ const STAGE_ASPECT = 16 / 9;     // the play area is always this shape (landscap
 const FLOOR_FRACTION = 0.865;    // floor line as a fraction of stage height — the owl lands
                                  // on the green band's top edge and rests there
 const ANIM_FPS = 8;              // wing-flap loop speed — all 3 frames cycle constantly
-const BUILD_TAG = '2026-12-06-owlwp-a'; // bumped on every deploy (matches index.html ?v=)
+const BUILD_TAG = '2026-12-06-owlwp-b'; // bumped on every deploy (matches index.html ?v=)
 // ======================================================================
 
 const SHEET_SPRITE = 'owllibrarysprite.png';
@@ -89,8 +91,135 @@ function tiltDir() {
 
 loadTiltDirs();
 
+// ----------------------------------------------------------------------
+//  SCREEN: keep it awake, insist on landscape, and spot a rotation lock
+// ----------------------------------------------------------------------
+// Screen Wake Lock stops the phone dimming or sleeping mid-play. Browsers drop
+// the lock whenever the tab is hidden, so it is asked for again on return, on
+// the consent tap and on every tap (some browsers only grant it after one).
+let wakeLock = null;
+let wakeLockPending = false;
+
+async function keepScreenOn() {
+  if (wakeLock || wakeLockPending || !('wakeLock' in navigator)) return;
+  if (document.visibilityState !== 'visible') return;
+  wakeLockPending = true;
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    wakeLock.addEventListener('release', () => { wakeLock = null; });
+  } catch (e) {
+    wakeLock = null;
+  }
+  wakeLockPending = false;
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') keepScreenOn();
+});
+
+// Which way gravity points in the phone's own frame (unit vector, smoothed),
+// worked out from p5's rotationX/Y (beta/gamma):
+//   upX = along the short edge: near +/-1 when the phone is held sideways
+//   upY = along the long edge:  near +/-1 when it is held upright
+let upX = 0;
+let upY = 0;
+
+function trackPhoneUp() {
+  if (!gotData) return;
+  const b = rxDeg * Math.PI / 180;
+  const g = ryDeg * Math.PI / 180;
+  upX = lerp(upX, -Math.cos(b) * Math.sin(g), 0.15);
+  upY = lerp(upY, Math.sin(b), 0.15);
+}
+
+function isPortrait() {
+  return height > width;
+}
+
+// The page is portrait but the phone is physically on its side: the OS
+// rotation lock is stopping the page from turning. A web page can't override
+// that on iPhone, so the player is asked to switch the lock off.
+function rotationLocked() {
+  return gotData && abs(upX) > 0.5 && abs(upX) > 2 * abs(upY);
+}
+
+// Pause card shown while the page is portrait, styled like the consent prompt.
+// With the rotation lock on, the card turns to face the player (who is already
+// holding the phone sideways) and asks them to switch the lock off.
+function drawRotatePrompt() {
+  noStroke();
+  fill(0, 0, 0, 55);
+  rect(0, 0, width, height);
+
+  const locked = rotationLocked();
+  const across = locked ? height : width; // the player's left-right span
+  const cardW = min(across * 0.86, 380);
+  const cardH = cardW * 0.62;
+
+  push();
+  translate(width / 2, height / 2);
+  if (locked) rotate(upX > 0 ? HALF_PI : -HALF_PI);
+
+  fill(0, 0, 12, 88);
+  rect(-cardW / 2, -cardH / 2, cardW, cardH, 14);
+
+  const icon = cardH * 0.42;
+  if (locked) drawLockIcon(0, -cardH * 0.12, icon);
+  else drawPhoneIcon(0, -cardH * 0.12, icon);
+
+  noStroke();
+  fill(0, 0, 95);
+  textAlign(CENTER, CENTER);
+  textSize(cardH * 0.13);
+  text(locked ? 'Turn off rotation lock' : 'Turn your phone sideways', 0, cardH * 0.3);
+  pop();
+}
+
+// A phone outline that keeps turning from upright to sideways.
+function drawPhoneIcon(x, y, size) {
+  const t = (frameCount % 150) / 150;
+  const k = constrain((t - 0.25) / 0.3, 0, 1);
+  push();
+  translate(x, y);
+  rotate(-HALF_PI * k * k * (3 - 2 * k));
+  noFill();
+  stroke(0, 0, 95);
+  strokeWeight(max(2, size * 0.07));
+  rect(-size * 0.28, -size * 0.5, size * 0.56, size, size * 0.1);
+  line(-size * 0.08, size * 0.38, size * 0.08, size * 0.38);
+  pop();
+}
+
+// A padlock inside a circular arrow: the usual rotation-lock symbol.
+function drawLockIcon(x, y, size) {
+  const r = size * 0.5;
+  const a0 = -HALF_PI + 0.6;
+  const a1 = -HALF_PI + TWO_PI - 0.6;
+  push();
+  translate(x, y);
+  noFill();
+  stroke(0, 0, 95);
+  strokeWeight(max(2, size * 0.07));
+  arc(0, 0, r * 2, r * 2, a0, a1, OPEN);
+  arc(0, -size * 0.06, size * 0.3, size * 0.34, PI, TWO_PI, OPEN); // shackle
+
+  noStroke();
+  fill(0, 0, 95);
+  const ex = Math.cos(a1) * r;
+  const ey = Math.sin(a1) * r;
+  const tx = -Math.sin(a1);
+  const ty = Math.cos(a1);
+  const h = size * 0.16;
+  triangle(ex + tx * h, ey + ty * h,
+           ex + Math.cos(a1) * h * 0.6, ey + Math.sin(a1) * h * 0.6,
+           ex - Math.cos(a1) * h * 0.6, ey - Math.sin(a1) * h * 0.6);
+  rect(-size * 0.2, -size * 0.06, size * 0.4, size * 0.3, size * 0.05); // body
+  pop();
+}
+
 async function setup() {
   lockLandscape();
+  keepScreenOn();
   createCanvas(windowWidth, windowHeight);
   colorMode(HSB, 360, 100, 100, 100);
   noSmooth();
@@ -185,6 +314,7 @@ function userSetupComplete() {
   baseX = null;
   baseY = null;
   lockLandscape();
+  keepScreenOn();
 }
 
 function draw() {
@@ -199,6 +329,17 @@ function draw() {
   rxDeg = degrees(rotationX);
   ryDeg = degrees(rotationY);
   trackSensorData();
+  trackPhoneUp();
+
+  // Portrait: freeze the room and ask for landscape (or for the rotation
+  // lock to be switched off) until the page turns sideways.
+  if (isPortrait()) {
+    drawShadow(s);
+    drawOwl();
+    drawRotatePrompt();
+    return;
+  }
+
   trackShake();
 
   const t = readInput();
@@ -416,7 +557,11 @@ function drawFlipButton(s) {
 }
 
 function mousePressed() {
-  if (width < height) lockLandscape();
+  keepScreenOn();
+  if (isPortrait()) {
+    lockLandscape(); // Android: fullscreen + orientation lock need a tap
+    return false;
+  }
   if (window.sensorsEnabled && gotData) {
     const s = stageRect();
     const b = flipButtonRect(s);
