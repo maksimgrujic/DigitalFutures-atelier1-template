@@ -52,7 +52,7 @@ Six independent programs:
 | cat v1 | `catv1/` | `/catv1/` | `catqrplaytest2version1.png` | `catV1TiltDir` |
 | owl v1 | `owlv1/` | `/owlv1/` | `owlplaytest2version1.png` | `owlV1TiltDir` |
 | cat working prototype | `catworkingprototype/` | `/catworkingprototype/` | `catqrworkingprototype.png` | `catWPTiltDir` |
-| owl working prototype | `owlworkingprototype/` | `/owlworkingprototype/` | `owlworkingprototype.png` | `owlWPTiltDir` |
+| owl working prototype | `owlworkingprototype/` | `/owlworkingprototype/` | `owlworkingprototype.png` | none (shake-only, no tilt to flip) |
 
 - **Working prototypes** (added 2026-12-06): cat WP was copied from cat v0, owl WP
   from owl v1, with identical feel. These are the copies to keep developing;
@@ -63,6 +63,10 @@ Six independent programs:
   if the user names them.
 - Working prototypes also carry a SCREEN block (wake lock, portrait pause
   card, rotation-lock detection) that v0/v1 do not have.
+- Owl working prototype is **shake-only** (since 2026-12-06): it stays in the
+  middle of the room, shaking climbs, gravity floats it down. Its horizontal
+  tilt, direction arrow and flip button were removed; a small climb gauge sits
+  top-left instead.
 
 - **v0 is frozen**: when the user asks for a v1 change, never touch the root or
   `playtest2/` files. Each v1 is a full copy (own `index.html`, `sketch.js`,

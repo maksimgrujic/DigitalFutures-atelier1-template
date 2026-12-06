@@ -1,26 +1,15 @@
 // ======================================================================
 //  TUNE THE FEEL HERE  —  library owl, WORKING PROTOTYPE (owlworkingprototype/)
-//  Tilt side to side to drift left/right (slow, gliding). Shake the phone to
-//  climb; stop shaking and the owl floats gently back down to the floor.
-//  Copied from owl v1 (owlv1/) on 2026-12-06 with identical feel, including
-//  the harder shake (SHAKE_ACCEL 15). Edit this folder freely; owl v0
-//  (playtest2/) and owl v1 (owlv1/) must stay unchanged.
+//  Shake-only: the owl hovers in the middle of the room and never moves
+//  sideways. Shake the phone to climb; stop shaking and it floats gently back
+//  down to the floor. Tilt does nothing.
+//  Copied from owl v1 (owlv1/) on 2026-12-06, keeping its harder shake
+//  (SHAKE_ACCEL 15). Edit this folder freely; owl v0 (playtest2/) and owl v1
+//  (owlv1/) must stay unchanged.
 //  Added since the copy: screen wake lock, a pause card while the page is
-//  portrait, and rotation-lock detection (see the SCREEN block below).
+//  portrait, rotation-lock detection (see the SCREEN block below), and the
+//  horizontal tilt movement, direction arrow and flip button were removed.
 // ======================================================================
-const TILT_AXIS = 'auto';        // 'auto' = measure across whichever phone axis is
-                                 //       horizontal on screen, or force 'Y' / 'X'
-const TILT_DIRECTION_Y = -1;     // horizontal push sign when the Y axis lies on screen
-const TILT_DIRECTION_X = 1;      // horizontal push sign when the X axis lies on screen
-const DIR_VERSION = 1;           // bump when the defaults above change, so stale
-                                 //       saved flips from older builds are ignored
-const TILT_SENSITIVITY = 1 / 26; // how hard each degree of side-tilt pushes (same as the cat)
-const TILT_DEADZONE = 4;         // degrees of tilt ignored, stops drift when holding still
-const MAX_FORCE = 1.0;           // horizontal push cap — below the cat's 1.6, so the owl
-                                 // drifts along noticeably slower than the cat slides
-const ACCELERATION = 0.16;       // how fast push becomes speed (bigger = more instant)
-const FRICTION = 0.96;           // horizontal drag: tilt and glide, level out and settle
-const STOP_SPEED = 0.05;         // below this speed the owl snaps to a full stop
 const SHAKE_ACCEL = 15;          // same as owl v1 (v0 uses 5) — 3x harder to climb.
                                  //       In p5 units (p5 reports acceleration x2), so
                                  //       15 = ~7.5 m/s² of real shake (v0: ~2.5).
@@ -31,15 +20,13 @@ const LIFT = 0.35;               // upward push per frame while shaking
 const MAX_CLIMB = 3;             // terminal climb speed (px/frame)
 const GRAVITY = 0.06;            // gentle pull down once the shaking stops
 const MAX_FALL = 1.3;            // terminal descent speed — a slow, floaty fall
-const WALL_BOUNCE = 0;           // 0 = rests against the boundary, 0.5 = soft bounce
-const KEY_PUSH = 1;              // how hard the arrow keys push
+const WALL_BOUNCE = 0;           // 0 = rests against ceiling/floor, 0.5 = soft bounce
 const SPRITE_SIZE = 0.18;        // owl width as a fraction of the smaller stage side
-const SPRITE_LEAN = 0.015;       // how much the owl banks while moving
 const STAGE_ASPECT = 16 / 9;     // the play area is always this shape (landscape)
 const FLOOR_FRACTION = 0.865;    // floor line as a fraction of stage height — the owl lands
                                  // on the green band's top edge and rests there
 const ANIM_FPS = 8;              // wing-flap loop speed — all 3 frames cycle constantly
-const BUILD_TAG = '2026-12-06-owlwp-b'; // bumped on every deploy (matches index.html ?v=)
+const BUILD_TAG = '2026-12-06-owlwp-c'; // bumped on every deploy (matches index.html ?v=)
 // ======================================================================
 
 const SHEET_SPRITE = 'owllibrarysprite.png';
@@ -53,43 +40,10 @@ let backdrop = null;
 let frames = [];
 let owl = null;
 
-let baseX = null;
-let baseY = null;
-let gotData = false;
+let gotData = false; // true once motion sensor readings start arriving
 let rxDeg = 0;
 let ryDeg = 0;
 let shakeTimer = 0; // frames of lift left after the last shake pulse
-// One direction setting per measured axis, for the HORIZONTAL push only. Stored
-// under its own key so the owl's flips can never touch the cat's, and a saved
-// flip is only honoured at the current DIR_VERSION.
-let tiltDirs = { Y: TILT_DIRECTION_Y, X: TILT_DIRECTION_X };
-
-function loadTiltDirs() {
-  try {
-    const s = JSON.parse(localStorage.getItem('owlWPTiltDir'));
-    if (s && s.v === DIR_VERSION) {
-      if (s.Y === 1 || s.Y === -1) tiltDirs.Y = s.Y;
-      if (s.X === 1 || s.X === -1) tiltDirs.X = s.X;
-    }
-  } catch (e) {}
-}
-
-function flipTiltDir() {
-  const axis = axisInUse();
-  tiltDirs[axis] = -tiltDirs[axis];
-  try {
-    localStorage.setItem(
-      'owlWPTiltDir', // own key: never shares a flip with owl v0 or v1
-      JSON.stringify({ v: DIR_VERSION, Y: tiltDirs.Y, X: tiltDirs.X })
-    );
-  } catch (e) {}
-}
-
-function tiltDir() {
-  return tiltDirs[axisInUse()];
-}
-
-loadTiltDirs();
 
 // ----------------------------------------------------------------------
 //  SCREEN: keep it awake, insist on landscape, and spot a rotation lock
@@ -286,13 +240,11 @@ function makeOwl() {
   const size = min(s.w, s.h) * SPRITE_SIZE;
   const aspect = SHEET_FRAME.h / SHEET_FRAME.w; // 34 / 40 — wider than tall
   owl = {
-    x: s.x + s.w / 2,
+    x: s.x + s.w / 2,    // always the middle of the room (re-set every frame)
     y: s.y + s.h * 0.45, // start mid-air — it drifts down to the floor on its own
-    vx: 0,
     vy: 0,
     w: size,
-    h: size * aspect,
-    dir: 1
+    h: size * aspect
   };
 }
 
@@ -301,18 +253,12 @@ function windowResized() {
   const s = stageRect();
   owl.w = min(s.w, s.h) * SPRITE_SIZE;
   owl.h = owl.w * (SHEET_FRAME.h / SHEET_FRAME.w);
-  owl.x = constrain(owl.x, s.x + owl.w / 2, s.x + s.w - owl.w / 2);
+  owl.x = s.x + s.w / 2;
   owl.y = constrain(owl.y, s.y + owl.h / 2, floorY(s) - owl.h / 2);
-  if (gotData) {
-    baseX = degrees(rotationX);
-    baseY = degrees(rotationY);
-  }
 }
 
 function userSetupComplete() {
   gotData = false;
-  baseX = null;
-  baseY = null;
   lockLandscape();
   keepScreenOn();
 }
@@ -325,6 +271,8 @@ function draw() {
   fill(44, 8, 97);
   rect(s.x, s.y, s.w, s.h);
   if (backdrop) image(backdrop, s.x, s.y, s.w, s.h);
+
+  owl.x = s.x + s.w / 2; // no sideways movement: always the middle of the room
 
   rxDeg = degrees(rotationX);
   ryDeg = degrees(rotationY);
@@ -342,11 +290,6 @@ function draw() {
 
   trackShake();
 
-  const t = readInput();
-  owl.vx = (owl.vx + t.x * ACCELERATION) * FRICTION;
-  if (abs(owl.vx) < STOP_SPEED) owl.vx = 0;
-  owl.x += owl.vx;
-
   // Up = shaking, down = a slow float back to the floor.
   if (shakeTimer > 0) shakeTimer--;
   if (shakeTimer > 0) owl.vy -= LIFT;
@@ -355,22 +298,19 @@ function draw() {
   owl.vy = constrain(owl.vy, -MAX_CLIMB, MAX_FALL);
   owl.y += owl.vy;
 
-  stopAtBounds(s);
+  stopAtCeilingAndFloor(s);
 
-  if (abs(owl.vx) > 0.3) owl.dir = owl.vx > 0 ? 1 : -1;
-
-  drawTiltGauge(s, t);
+  drawClimbGauge(s);
   drawShadow(s);
   drawOwl();
-  drawHud(s);
 }
 
+// Rotation readings are still needed (for rotation-lock detection), just not
+// for movement.
 function trackSensorData() {
   if (!window.sensorsEnabled || gotData) return;
   if (abs(rxDeg) > 0.5 || abs(ryDeg) > 0.5 || abs(degrees(rotationZ)) > 0.5) {
     gotData = true;
-    baseX = rxDeg;
-    baseY = ryDeg;
   }
 }
 
@@ -395,51 +335,10 @@ function deviceShaken() {
   if (window.sensorsEnabled) shakeTimer = SHAKE_HOLD;
 }
 
-// Landscape: the phone's long (Y) axis lies horizontal on screen.
-// Portrait: the phone's short (X) axis lies horizontal on screen.
-function axisInUse() {
-  if (TILT_AXIS === 'Y' || TILT_AXIS === 'X') return TILT_AXIS;
-  return width > height ? 'Y' : 'X';
-}
-
-// Delta, in degrees, from the neutral pose along the screen's horizontal axis.
-function tiltDelta() {
-  if (baseX === null) return 0;
-  return axisInUse() === 'Y' ? normDeg(rxDeg - baseX) : normDeg(ryDeg - baseY);
-}
-
-// Horizontal only: side-to-side tilt, same feel as the cat but capped slower.
-// Vertical motion is shake-driven (see trackShake), never tilt-driven.
-function readInput() {
-  let x = 0;
-
-  const d = tiltDelta();
-  if (abs(d) > TILT_DEADZONE) {
-    x += d * TILT_SENSITIVITY * tiltDir();
-  }
-
-  if (keyIsDown(LEFT_ARROW)) x -= KEY_PUSH;
-  if (keyIsDown(RIGHT_ARROW)) x += KEY_PUSH;
-
-  return { x: constrain(x, -MAX_FORCE, MAX_FORCE) };
-}
-
-function normDeg(d) {
-  return ((d + 180) % 360 + 360) % 360 - 180;
-}
-
-// The owl flies anywhere in the room: walls stop it left/right/top, and the
-// floor line stops it at the bottom so it never sinks into the green band.
-function stopAtBounds(s) {
-  const hw = owl.w / 2;
+// The owl only moves up and down: the stage top stops its climb, and the floor
+// line stops its fall so it never sinks into the green band.
+function stopAtCeilingAndFloor(s) {
   const hh = owl.h / 2;
-  if (owl.x < s.x + hw) {
-    owl.x = s.x + hw;
-    owl.vx = -owl.vx * WALL_BOUNCE;
-  } else if (owl.x > s.x + s.w - hw) {
-    owl.x = s.x + s.w - hw;
-    owl.vx = -owl.vx * WALL_BOUNCE;
-  }
   if (owl.y < s.y + hh) {
     owl.y = s.y + hh;
     owl.vy = -owl.vy * WALL_BOUNCE;
@@ -449,25 +348,21 @@ function stopAtBounds(s) {
   }
 }
 
-// Wordless 2D gauge: horizontal dot position = side-tilt push, vertical = the
-// owl's climb/fall (shaking flicks it up, gravity drifts it back down).
-function drawTiltGauge(s, t) {
-  if (baseX === null) return;
-  const cx = s.x + s.w / 2;
-  const cy = s.y + 26;
-  const span = 26;
+// Wordless climb gauge (top-left): the dot rides up the line while the owl
+// climbs and sinks below the centre mark as it floats back down.
+function drawClimbGauge(s) {
+  const cx = s.x + 30;
+  const cy = s.y + 34;
+  const span = 22;
 
   stroke(0, 0, 88, 60);
   strokeWeight(1);
-  noFill();
-  line(cx - span, cy, cx + span, cy);
   line(cx, cy - span, cx, cy + span);
+  line(cx - 6, cy, cx + 6, cy);
 
   noStroke();
   fill(0, 0, 95, 85);
-  const ox = (t.x / MAX_FORCE) * span;
-  const oy = constrain(owl.vy / MAX_CLIMB, -1, 1) * span; // negative vy = rising = up
-  circle(cx + ox, cy + oy, 10);
+  circle(cx, cy + constrain(owl.vy / MAX_CLIMB, -1, 1) * span, 10); // vy < 0 = rising = up
 }
 
 // The owl's shadow on the floor: shrinks and fades the higher it flies, so
@@ -488,90 +383,20 @@ function currentFrame() {
 }
 
 function drawOwl() {
-  push();
-  translate(owl.x, owl.y);
-  rotate(constrain(owl.vx * SPRITE_LEAN, -0.25, 0.25));
-
   const img = currentFrame();
   if (img) {
-    // The sprite is front-facing and symmetric, so the flip is a no-op today —
-    // kept so the code matches the cat and survives a re-facing sprite.
-    scale(owl.dir, 1);
-    image(img, -owl.w / 2, -owl.h / 2, owl.w, owl.h);
+    image(img, owl.x - owl.w / 2, owl.y - owl.h / 2, owl.w, owl.h);
   } else {
     noStroke();
     fill(0, 0, 15);
-    ellipse(0, 0, owl.w * 0.8, owl.h * 0.8);
-  }
-  pop();
-}
-
-function flipButtonRect(s) {
-  return { x: s.x + s.w - 106, y: s.y + 8, w: 98, h: 30 };
-}
-
-// The only direction cue on screen: a drawn arrow (no words) showing which
-// way a horizontal tilt pushes the owl.
-function drawDirArrow(s) {
-  const dir = tiltDir();
-  const cx = s.x + 46;
-  const cy = s.y + 26;
-  const half = 26;
-  const head = 16;
-
-  stroke(0, 0, 95);
-  strokeWeight(5);
-  line(cx - dir * half, cy, cx + dir * half, cy);
-
-  noStroke();
-  fill(0, 0, 95);
-  const tip = cx + dir * half;
-  triangle(tip, cy, tip - dir * head, cy - head * 0.7, tip - dir * head, cy + head * 0.7);
-}
-
-function drawHud(s) {
-  drawDirArrow(s);
-  drawFlipButton(s);
-}
-
-// Swap button drawn as two opposed arrows — no words anywhere on screen.
-function drawFlipButton(s) {
-  const b = flipButtonRect(s);
-  const cx = b.x + b.w / 2;
-  const half = 26;
-  const head = 8;
-
-  noStroke();
-  fill(0, 0, 20, 60);
-  rect(b.x, b.y, b.w, b.h, 8);
-
-  stroke(0, 0, 95);
-  strokeWeight(2.5);
-  for (const dir of [1, -1]) {
-    const y = b.y + (dir > 0 ? 11 : 19);
-    line(cx - dir * half, y, cx + dir * half, y);
-    const tip = cx + dir * half;
-    line(tip, y, tip - dir * head, y - 5);
-    line(tip, y, tip - dir * head, y + 5);
+    ellipse(owl.x, owl.y, owl.w * 0.8, owl.h * 0.8);
   }
 }
 
+// Taps only keep the screen awake and (on Android) push for landscape — there
+// is no tilt to re-centre and no direction to flip any more.
 function mousePressed() {
   keepScreenOn();
-  if (isPortrait()) {
-    lockLandscape(); // Android: fullscreen + orientation lock need a tap
-    return false;
-  }
-  if (window.sensorsEnabled && gotData) {
-    const s = stageRect();
-    const b = flipButtonRect(s);
-    if (mouseX >= b.x && mouseX <= b.x + b.w && mouseY >= b.y && mouseY <= b.y + b.h) {
-      flipTiltDir();
-      return false;
-    }
-    // Anywhere else: re-centre the neutral pose where the phone is now.
-    baseX = rxDeg;
-    baseY = ryDeg;
-  }
+  if (isPortrait()) lockLandscape(); // Android: fullscreen + orientation lock need a tap
   return false;
 }
