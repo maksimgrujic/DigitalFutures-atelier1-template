@@ -21,6 +21,10 @@ Any change to this sketch gets the full delivery pipeline automatically — do n
      `& "C:\Program Files\nodejs\npx.cmd" --yes qrcode -o "C:\Users\maksi\AppData\Local\Temp\opencode\catqrplaytest2version1.png" -w 700 "https://maksimgrujic.github.io/DigitalFutures-atelier1-template/catv1/"`
    - `owlv1/` owl v1 → `owlplaytest2version1.png`:
      `& "C:\Program Files\nodejs\npx.cmd" --yes qrcode -o "C:\Users\maksi\AppData\Local\Temp\opencode\owlplaytest2version1.png" -w 700 "https://maksimgrujic.github.io/DigitalFutures-atelier1-template/owlv1/"`
+   - `catworkingprototype/` → `catqrworkingprototype.png`:
+     `& "C:\Program Files\nodejs\npx.cmd" --yes qrcode -o "C:\Users\maksi\AppData\Local\Temp\opencode\catqrworkingprototype.png" -w 700 "https://maksimgrujic.github.io/DigitalFutures-atelier1-template/catworkingprototype/"`
+   - `owlworkingprototype/` → `owlworkingprototype.png`:
+     `& "C:\Program Files\nodejs\npx.cmd" --yes qrcode -o "C:\Users\maksi\AppData\Local\Temp\opencode\owlworkingprototype.png" -w 700 "https://maksimgrujic.github.io/DigitalFutures-atelier1-template/owlworkingprototype/"`
    followed by `Start-Process` on that PNG. If the write fails with `UNKNOWN: open`,
    a Photos window is holding the old PNG — close that window, then regenerate.
    (Use `npx.cmd`, not `npx` — PowerShell execution policy blocks `npx.ps1`.)
@@ -38,8 +42,8 @@ Any change to this sketch gets the full delivery pipeline automatically — do n
 - Separate persistence: the owl stores direction flips under `owlTiltDir`,
   the cat under `catTiltDir` — they must never share a key.
 
-## Playtest versions (v0 vs v1)
-Four independent programs, compared side by side at playtests:
+## Playtest versions (v0, v1, working prototype)
+Six independent programs:
 
 | Program | Folder | URL path | QR file | localStorage key |
 |---|---|---|---|---|
@@ -47,6 +51,12 @@ Four independent programs, compared side by side at playtests:
 | owl v0 | `playtest2/` | `/playtest2/` | `owlplaytest2version0.png` | `owlTiltDir` |
 | cat v1 | `catv1/` | `/catv1/` | `catqrplaytest2version1.png` | `catV1TiltDir` |
 | owl v1 | `owlv1/` | `/owlv1/` | `owlplaytest2version1.png` | `owlV1TiltDir` |
+| cat working prototype | `catworkingprototype/` | `/catworkingprototype/` | `catqrworkingprototype.png` | `catWPTiltDir` |
+| owl working prototype | `owlworkingprototype/` | `/owlworkingprototype/` | `owlworkingprototype.png` | `owlWPTiltDir` |
+
+- **Working prototypes** (added 2026-12-06): cat WP was copied from cat v0, owl WP
+  from owl v1, with identical feel. These are the copies to keep developing;
+  v0 and v1 stay frozen as playtest references.
 
 - **v0 is frozen**: when the user asks for a v1 change, never touch the root or
   `playtest2/` files. Each v1 is a full copy (own `index.html`, `sketch.js`,
@@ -54,7 +64,7 @@ Four independent programs, compared side by side at playtests:
 - cat v1: `ACCELERATION` 0.20 (v0 0.16) — ~25% faster slide.
   owl v1: `SHAKE_ACCEL` 15 (v0 5) — needs a much harder shake to climb.
 - Same pipeline per folder: `node --check <folder>/sketch.js`, bump that
-  folder's `BUILD_TAG` and `?v=` together, then verify **all four** live
+  folder's `BUILD_TAG` and `?v=` together, then verify **all six** live
   build tags so an edit to one can't silently change another.
 
 ## Notes
