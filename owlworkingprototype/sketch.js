@@ -1,14 +1,15 @@
 // ======================================================================
 //  TUNE THE FEEL HERE  —  library owl, WORKING PROTOTYPE (owlworkingprototype/)
-//  Shake-only: the owl hovers in the middle of the room and never moves
-//  sideways. Shake the phone to climb; stop shaking and it floats gently back
-//  down to the floor. Tilt does nothing.
+//  Shake-only: shake the phone to climb; stop shaking and it floats gently back
+//  down to the floor. A sharp left or right jerk of the phone also nudges the
+//  owl a little that way, then it glides to a stop. Tilt does nothing.
 //  Copied from owl v1 (owlv1/) on 2026-12-06, keeping its harder shake
 //  (SHAKE_ACCEL 15). Edit this folder freely; owl v0 (playtest2/) and owl v1
 //  (owlv1/) must stay unchanged.
 //  Added since the copy: screen wake lock, a pause card while the page is
 //  portrait, rotation-lock detection (see the SCREEN block below), and the
-//  horizontal tilt movement, direction arrow and flip button were removed.
+//  horizontal tilt movement, direction arrow and flip button were removed,
+//  then side-shake nudges were added (see the SIDE SHAKES block below).
 // ======================================================================
 const SHAKE_ACCEL = 15;          // same as owl v1 (v0 uses 5) — 3x harder to climb.
                                  //       In p5 units (p5 reports acceleration x2), so
@@ -20,13 +21,23 @@ const LIFT = 0.35;               // upward push per frame while shaking
 const MAX_CLIMB = 3;             // terminal climb speed (px/frame)
 const GRAVITY = 0.06;            // gentle pull down once the shaking stops
 const MAX_FALL = 1.3;            // terminal descent speed — a slow, floaty fall
-const WALL_BOUNCE = 0;           // 0 = rests against ceiling/floor, 0.5 = soft bounce
+const SIDE_SHAKE_ACCEL = 12;     // how sharp a left/right jerk must be to nudge the owl,
+                                 //       p5 units like SHAKE_ACCEL (12 = ~6 m/s² real)
+const SIDE_SHAKE_COOLDOWN = 250; // ms to ignore after a jerk, so the phone's rebound the
+                                 //       other way doesn't cancel it out
+const SIDE_NUDGE = 1.2;          // sideways speed added per jerk (px/frame) — each one
+                                 //       glides the owl ~20 px
+const MAX_SIDE_SPEED = 2.5;      // cap on sideways speed, keeps it a gentle drift
+const SIDE_FRICTION = 0.95;      // sideways glide: lower = stops sooner
+const SIDE_SHAKE_DIRECTION = 1;  // set to -1 if a left jerk sends the owl right
+const SPRITE_LEAN = 0.05;        // how much the owl banks while drifting sideways
+const WALL_BOUNCE = 0;           // 0 = rests against walls/ceiling/floor, 0.5 = soft bounce
 const SPRITE_SIZE = 0.18;        // owl width as a fraction of the smaller stage side
 const STAGE_ASPECT = 16 / 9;     // the play area is always this shape (landscape)
 const FLOOR_FRACTION = 0.865;    // floor line as a fraction of stage height — the owl lands
                                  // on the green band's top edge and rests there
 const ANIM_FPS = 8;              // wing-flap loop speed — all 3 frames cycle constantly
-const BUILD_TAG = '2026-12-06-owlwp-c'; // bumped on every deploy (matches index.html ?v=)
+const BUILD_TAG = '2026-12-06-owlwp-d'; // bumped on every deploy (matches index.html ?v=)
 // ======================================================================
 
 const SHEET_SPRITE = 'owllibrarysprite.png';
@@ -171,6 +182,62 @@ function drawLockIcon(x, y, size) {
   pop();
 }
 
+// ----------------------------------------------------------------------
+//  SIDE SHAKES: a sharp left or right jerk nudges the owl that way
+// ----------------------------------------------------------------------
+// A shake swings back and forth, so it has no direction on average. Instead
+// each jerk counts once, in the direction it STARTS, and the rebound that
+// follows is ignored for SIDE_SHAKE_COOLDOWN ms.
+// p5 only exposes acceleration without gravity, and phones disagree on its
+// sign (some report every axis flipped), so this listens to devicemotion
+// itself: the gravity a phone reports (accelerationIncludingGravity minus
+// acceleration) is compared with the phone's up direction from beta/gamma,
+// which tells us whether to trust the sign or flip it.
+let sideNudge = 0;         // jerks counted since the last frame (+ right, - left)
+let sideCooldownUntil = 0;
+let accelSign = 1;         // +1 if this phone reports motion the standard way, -1 if flipped
+
+window.addEventListener('devicemotion', (e) => {
+  const a = e.acceleration;
+  if (!window.sensorsEnabled || !a || a.x === null || a.y === null) return;
+
+  const g = e.accelerationIncludingGravity;
+  if (gotData && g && g.x !== null) {
+    const b = rxDeg * Math.PI / 180;
+    const c = ryDeg * Math.PI / 180;
+    const dot = (g.x - a.x) * (-Math.cos(b) * Math.sin(c))
+              + (g.y - a.y) * Math.sin(b)
+              + ((g.z || 0) - (a.z || 0)) * Math.cos(b) * Math.cos(c);
+    if (Math.abs(dot) > 4) accelSign = dot > 0 ? 1 : -1;
+  }
+
+  const h = screenRightAccel(a) * accelSign * 2; // x2 = p5 units, same scale as SHAKE_ACCEL
+  const now = performance.now();
+  if (now >= sideCooldownUntil && Math.abs(h) > SIDE_SHAKE_ACCEL) {
+    sideNudge += h > 0 ? 1 : -1;
+    sideCooldownUntil = now + SIDE_SHAKE_COOLDOWN;
+  }
+});
+
+// The phone's acceleration along the screen's left-right axis, as the player
+// sees it (+ = toward the right edge of the screen). Which phone axis that is
+// depends on which way the phone was turned into landscape.
+function screenRightAccel(a) {
+  let angle = typeof window.orientation === 'number' ? window.orientation
+            : (screen.orientation ? screen.orientation.angle : 0);
+  angle = ((angle % 360) + 360) % 360;
+  if (angle === 90) return -a.y;  // turned anticlockwise: phone top points left
+  if (angle === 270) return a.y;  // turned clockwise: phone top points right
+  if (angle === 180) return -a.x;
+  return a.x;
+}
+
+// Desktop stand-in: LEFT / RIGHT arrow = one side jerk each press.
+function keyPressed() {
+  if (keyCode === LEFT_ARROW) sideNudge -= 1;
+  if (keyCode === RIGHT_ARROW) sideNudge += 1;
+}
+
 async function setup() {
   lockLandscape();
   keepScreenOn();
@@ -240,8 +307,9 @@ function makeOwl() {
   const size = min(s.w, s.h) * SPRITE_SIZE;
   const aspect = SHEET_FRAME.h / SHEET_FRAME.w; // 34 / 40 — wider than tall
   owl = {
-    x: s.x + s.w / 2,    // always the middle of the room (re-set every frame)
+    x: s.x + s.w / 2,    // start in the middle of the room
     y: s.y + s.h * 0.45, // start mid-air — it drifts down to the floor on its own
+    vx: 0,
     vy: 0,
     w: size,
     h: size * aspect
@@ -253,7 +321,7 @@ function windowResized() {
   const s = stageRect();
   owl.w = min(s.w, s.h) * SPRITE_SIZE;
   owl.h = owl.w * (SHEET_FRAME.h / SHEET_FRAME.w);
-  owl.x = s.x + s.w / 2;
+  owl.x = constrain(owl.x, s.x + owl.w / 2, s.x + s.w - owl.w / 2);
   owl.y = constrain(owl.y, s.y + owl.h / 2, floorY(s) - owl.h / 2);
 }
 
@@ -272,8 +340,6 @@ function draw() {
   rect(s.x, s.y, s.w, s.h);
   if (backdrop) image(backdrop, s.x, s.y, s.w, s.h);
 
-  owl.x = s.x + s.w / 2; // no sideways movement: always the middle of the room
-
   rxDeg = degrees(rotationX);
   ryDeg = degrees(rotationY);
   trackSensorData();
@@ -282,6 +348,7 @@ function draw() {
   // Portrait: freeze the room and ask for landscape (or for the rotation
   // lock to be switched off) until the page turns sideways.
   if (isPortrait()) {
+    sideNudge = 0; // jerks made while paused don't pile up for later
     drawShadow(s);
     drawOwl();
     drawRotatePrompt();
@@ -289,6 +356,14 @@ function draw() {
   }
 
   trackShake();
+
+  // Side shakes: each sharp left/right jerk adds a small push that way, then
+  // the owl glides to a stop.
+  owl.vx += sideNudge * SIDE_NUDGE * SIDE_SHAKE_DIRECTION;
+  sideNudge = 0;
+  owl.vx = constrain(owl.vx, -MAX_SIDE_SPEED, MAX_SIDE_SPEED) * SIDE_FRICTION;
+  if (abs(owl.vx) < 0.02) owl.vx = 0;
+  owl.x += owl.vx;
 
   // Up = shaking, down = a slow float back to the floor.
   if (shakeTimer > 0) shakeTimer--;
@@ -298,7 +373,7 @@ function draw() {
   owl.vy = constrain(owl.vy, -MAX_CLIMB, MAX_FALL);
   owl.y += owl.vy;
 
-  stopAtCeilingAndFloor(s);
+  stopAtBounds(s);
 
   drawClimbGauge(s);
   drawShadow(s);
@@ -335,10 +410,18 @@ function deviceShaken() {
   if (window.sensorsEnabled) shakeTimer = SHAKE_HOLD;
 }
 
-// The owl only moves up and down: the stage top stops its climb, and the floor
-// line stops its fall so it never sinks into the green band.
-function stopAtCeilingAndFloor(s) {
+// Walls stop side drift, the stage top stops its climb, and the floor line
+// stops its fall so it never sinks into the green band.
+function stopAtBounds(s) {
+  const hw = owl.w / 2;
   const hh = owl.h / 2;
+  if (owl.x < s.x + hw) {
+    owl.x = s.x + hw;
+    owl.vx = -owl.vx * WALL_BOUNCE;
+  } else if (owl.x > s.x + s.w - hw) {
+    owl.x = s.x + s.w - hw;
+    owl.vx = -owl.vx * WALL_BOUNCE;
+  }
   if (owl.y < s.y + hh) {
     owl.y = s.y + hh;
     owl.vy = -owl.vy * WALL_BOUNCE;
@@ -383,14 +466,18 @@ function currentFrame() {
 }
 
 function drawOwl() {
+  push();
+  translate(owl.x, owl.y);
+  rotate(constrain(owl.vx * SPRITE_LEAN, -0.25, 0.25)); // banks into side drift
   const img = currentFrame();
   if (img) {
-    image(img, owl.x - owl.w / 2, owl.y - owl.h / 2, owl.w, owl.h);
+    image(img, -owl.w / 2, -owl.h / 2, owl.w, owl.h);
   } else {
     noStroke();
     fill(0, 0, 15);
-    ellipse(owl.x, owl.y, owl.w * 0.8, owl.h * 0.8);
+    ellipse(0, 0, owl.w * 0.8, owl.h * 0.8);
   }
+  pop();
 }
 
 // Taps only keep the screen awake and (on Android) push for landscape — there

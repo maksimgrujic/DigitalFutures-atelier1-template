@@ -63,9 +63,11 @@ Six independent programs:
   if the user names them.
 - Working prototypes also carry a SCREEN block (wake lock, portrait pause
   card, rotation-lock detection) that v0/v1 do not have.
-- Owl working prototype is **shake-only** (since 2026-12-06): it stays in the
-  middle of the room, shaking climbs, gravity floats it down. Its horizontal
-  tilt, direction arrow and flip button were removed; a small climb gauge sits
+- Owl working prototype is **shake-only** (since 2026-12-06): shaking climbs,
+  gravity floats it down, and a sharp left/right jerk nudges it slightly that
+  way (SIDE SHAKES block: own `devicemotion` listener, sign auto-calibrated
+  against gravity, flip with `SIDE_SHAKE_DIRECTION`). Tilt does nothing; its
+  direction arrow and flip button were removed and a small climb gauge sits
   top-left instead.
 
 - **v0 is frozen**: when the user asks for a v1 change, never touch the root or
