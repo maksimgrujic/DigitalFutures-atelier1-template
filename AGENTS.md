@@ -57,6 +57,12 @@ Six independent programs:
 - **Working prototypes** (added 2026-12-06): cat WP was copied from cat v0, owl WP
   from owl v1, with identical feel. These are the copies to keep developing;
   v0 and v1 stay frozen as playtest references.
+- **Default target:** when the user asks for an update without naming a
+  version, apply it to **both working prototypes** (`catworkingprototype/`,
+  `owlworkingprototype/`) and regenerate both of their QRs. Only touch v0/v1
+  if the user names them.
+- Working prototypes also carry a SCREEN block (wake lock, portrait pause
+  card, rotation-lock detection) that v0/v1 do not have.
 
 - **v0 is frozen**: when the user asks for a v1 change, never touch the root or
   `playtest2/` files. Each v1 is a full copy (own `index.html`, `sketch.js`,
