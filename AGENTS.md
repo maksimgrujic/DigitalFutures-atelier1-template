@@ -58,7 +58,7 @@ Eight independent programs:
 | cat working prototype | `catworkingprototype/` | `/catworkingprototype/` | `catqrworkingprototype.png` | `catWPTiltDir` |
 | owl working prototype | `owlworkingprototype/` | `/owlworkingprototype/` | `owlworkingprototype.png` | none (shake-only, no tilt to flip) |
 | shark working prototype | `sharkworkingprototype/` | `/sharkworkingprototype/` | `sharkworkingprototype.png` | none (tilt directions are auto-detected; flip with `TILT_DIRECTION_X/Y` in code) |
-| lizard wizard working prototype | `lizardworkingprototype/` | `/lizardworkingprototype/` | `lizardworkingprototype.png` | `lizardWPTiltDir` |
+| lizard wizard working prototype | `lizardworkingprototype/` | `/lizardworkingprototype/` | `lizardworkingprototype.png` | none (no tilt since `lizardwp-b`; the old `lizardWPTiltDir` key is unused) |
 
 - **Working prototypes** (added 2026-12-06): cat WP was copied from cat v0, owl WP
   from owl v1, with identical feel. These are the copies to keep developing;
@@ -77,15 +77,19 @@ Eight independent programs:
   set "level". It flips to face its sideways motion, tips its nose with
   vertical speed, bobs gently, and a small wordless tilt gauge sits top-left.
   `SPRITE_SIZE` 0.3. No v0/v1 exists for the shark.
-- **Lizard wizard working prototype** (added 2026-12-08): a copy of the cat
-  working prototype at build `catwp-b` (same tilt-slide feel, direction
-  arrow, flip button, tap-to-recentre, SCREEN block) with the art swapped:
-  `lizardwizard.png` (three 48×64 cells, crop `{14,9,23,42}`, faces right;
-  frames used like the cat's: 1 idle, 2 moving, 3 against a wall) and
+- **Lizard wizard working prototype** (added 2026-12-08): started as a copy
+  of the cat working prototype (SCREEN block kept) with the art swapped:
+  `lizardwizard.png` (three 48×64 cells, crop `{14,9,23,42}`, faces right) and
   `observatoryroombackdrop.png` (320×180, red carpet top at y=152).
-  Differences from the cat: `SPRITE_SIZE` 0.13 (same on-screen pixel size as
-  the cat), own flip key `lizardWPTiltDir`, a dark shadow for the carpet.
-  No v0/v1 exists for the lizard.
+  `SPRITE_SIZE` 0.13 (same on-screen pixel size as the cat), dark carpet
+  shadow. Since build `lizardwp-b` there is **no tilt**: it walks back and
+  forth along the floor on its own (`WALK_SPEED`, turns at the walls, small
+  step bob `WALK_BOB`) and only walks while on frame 1. Touching it (hit box
+  padded by `TOUCH_PAD`) runs frame 2 (`OPEN_MS`) → frame 3 (`TALK_MS`, or
+  until the finger lifts, whichever is later) → frame 2 (`CLOSE_MS`) → frame 1
+  and walking again; a touch during the closing frame 2 goes back to frame 3.
+  Timing uses `millis()`; touch uses `mousePressed`/`mouseReleased` with a
+  `mouseIsPressed` fallback for lost releases. No v0/v1 exists for the lizard.
 - **Default target:** when the user asks for an update without naming a
   version, apply it to **all working prototypes** (`catworkingprototype/`,
   `owlworkingprototype/`, `sharkworkingprototype/`, `lizardworkingprototype/`)
