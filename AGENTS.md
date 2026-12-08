@@ -25,6 +25,8 @@ Any change to this sketch gets the full delivery pipeline automatically — do n
      `& "C:\Program Files\nodejs\npx.cmd" --yes qrcode -o "C:\Users\maksi\AppData\Local\Temp\opencode\catqrworkingprototype.png" -w 700 "https://maksimgrujic.github.io/DigitalFutures-atelier1-template/catworkingprototype/"`
    - `owlworkingprototype/` → `owlworkingprototype.png`:
      `& "C:\Program Files\nodejs\npx.cmd" --yes qrcode -o "C:\Users\maksi\AppData\Local\Temp\opencode\owlworkingprototype.png" -w 700 "https://maksimgrujic.github.io/DigitalFutures-atelier1-template/owlworkingprototype/"`
+   - `sharkworkingprototype/` → `sharkworkingprototype.png`:
+     `& "C:\Program Files\nodejs\npx.cmd" --yes qrcode -o "C:\Users\maksi\AppData\Local\Temp\opencode\sharkworkingprototype.png" -w 700 "https://maksimgrujic.github.io/DigitalFutures-atelier1-template/sharkworkingprototype/"`
    followed by `Start-Process` on that PNG. If the write fails with `UNKNOWN: open`,
    a Photos window is holding the old PNG — close that window, then regenerate.
    (Use `npx.cmd`, not `npx` — PowerShell execution policy blocks `npx.ps1`.)
@@ -43,7 +45,7 @@ Any change to this sketch gets the full delivery pipeline automatically — do n
   the cat under `catTiltDir` — they must never share a key.
 
 ## Playtest versions (v0, v1, working prototype)
-Six independent programs:
+Seven independent programs:
 
 | Program | Folder | URL path | QR file | localStorage key |
 |---|---|---|---|---|
@@ -53,14 +55,25 @@ Six independent programs:
 | owl v1 | `owlv1/` | `/owlv1/` | `owlplaytest2version1.png` | `owlV1TiltDir` |
 | cat working prototype | `catworkingprototype/` | `/catworkingprototype/` | `catqrworkingprototype.png` | `catWPTiltDir` |
 | owl working prototype | `owlworkingprototype/` | `/owlworkingprototype/` | `owlworkingprototype.png` | none (shake-only, no tilt to flip) |
+| shark working prototype | `sharkworkingprototype/` | `/sharkworkingprototype/` | `sharkworkingprototype.png` | none (shake-only, no tilt to flip) |
 
 - **Working prototypes** (added 2026-12-06): cat WP was copied from cat v0, owl WP
   from owl v1, with identical feel. These are the copies to keep developing;
   v0 and v1 stay frozen as playtest references.
+- **Shark working prototype** (added 2026-12-08): a copy of the owl working
+  prototype at build `owlwp-f` (same shake-only feel, same SIDE SHAKES and
+  SCREEN blocks) with the art swapped: `sharkboy.png` (one 48×64 cell, shark
+  crop `{1,32,43,21}`, faces right) and `aquariumbackdropsprite.png` (320×180,
+  floor band at y=152 like the other rooms). Differences from the owl: the
+  shark flips to face its sideways motion (`facing`, `TURN_SPEED`),
+  `SPRITE_SIZE` 0.19 (same on-screen pixel size as the owl), a dark-teal
+  shadow, and frames are counted from the sheet width so extra 48px cells
+  would animate. No v0/v1 exists for the shark.
 - **Default target:** when the user asks for an update without naming a
-  version, apply it to **both working prototypes** (`catworkingprototype/`,
-  `owlworkingprototype/`) and regenerate both of their QRs. Only touch v0/v1
-  if the user names them.
+  version, apply it to **all working prototypes** (`catworkingprototype/`,
+  `owlworkingprototype/`, `sharkworkingprototype/`) and regenerate their QRs.
+  A change that only fits some characters (e.g. the owl's shake) goes only to
+  those. Only touch v0/v1 if the user names them.
 - Working prototypes also carry a SCREEN block (wake lock, portrait pause
   card, rotation-lock detection) that v0/v1 do not have.
 - Owl working prototype is **shake-only** (since 2026-12-06): shaking climbs,
@@ -78,7 +91,7 @@ Six independent programs:
 - cat v1: `ACCELERATION` 0.20 (v0 0.16) — ~25% faster slide.
   owl v1: `SHAKE_ACCEL` 15 (v0 5) — needs a much harder shake to climb.
 - Same pipeline per folder: `node --check <folder>/sketch.js`, bump that
-  folder's `BUILD_TAG` and `?v=` together, then verify **all six** live
+  folder's `BUILD_TAG` and `?v=` together, then verify **all seven** live
   build tags so an edit to one can't silently change another.
 
 ## Notes
