@@ -1,51 +1,39 @@
 // ======================================================================
 //  TUNE THE FEEL HERE  —  aquarium shark, WORKING PROTOTYPE (sharkworkingprototype/)
-//  Shake-only: shake the phone to swim up; stop shaking and it sinks gently back
-//  down to the floor. Moving the phone quickly left or right pushes the shark
-//  that way (harder = further), then it glides to a stop. Tilt does nothing.
-//  Copied from the owl working prototype (owlworkingprototype/, build owlwp-f)
-//  on 2026-12-08 with the same feel; only the art changed: sharkboy.png and
-//  aquariumbackdropsprite.png replace the owl and library, the shark turns to
-//  face the way it moves, and its floor shadow is a dark tint for the water.
-//  Edit this folder freely; the owl working prototype is a separate program.
+//  Tilt to float: tip the phone any way and the shark drifts that way through
+//  the water, like a marble on a tray but slow and floaty — tip the right edge
+//  down and it swims right, tip the top edge down (away from you) and it swims
+//  up. Level the phone again and it glides to a hover. Up/down and left/right
+//  both work, so it can go anywhere in the tank. Tap to make the current way
+//  you are holding the phone count as level.
+//  Started 2026-12-08 as a copy of the owl working prototype with the art
+//  swapped (sharkboy.png, aquariumbackdropsprite.png); the owl's shake controls
+//  were then replaced with this tilt control. Edit this folder freely; the owl
+//  working prototype is a separate program.
 // ======================================================================
-const SHAKE_ACCEL = 15;          // same as the owl working prototype — a firm shake.
-                                 //       In p5 units (p5 reports acceleration x2), so
-                                 //       15 = ~7.5 m/s² of real shake.
-                                 //       Also feeds setShakeThreshold() for deviceShaken().
-const SHAKE_HOLD = 10;           // frames of lift kept alive after each shake pulse, so a
-                                 //       shake's back-and-forth reads as steady climbing
-const LIFT = 0.35;               // upward push per frame while shaking
-const MAX_CLIMB = 3;             // terminal climb speed (px/frame)
-const GRAVITY = 0.06;            // gentle pull down once the shaking stops
-const MAX_FALL = 1.3;            // terminal descent speed — a slow, floaty fall
-// Side shakes: the shark is pushed the way the PHONE is moving, harder the faster
-// it moves. Quick strokes count, slow ones don't — so flick or shake toward a
-// side and the shark goes there; an even back-and-forth shake just sways it.
-const SIDE_GAIN = 2.5;           // the main "how strong" knob: a firm 10 cm flick moves
-                                 //       the shark ~90 px, four quick shakes toward a side
-                                 //       carry it ~half the room
-const SIDE_CURVE = 2;            // push grows with speed^this: 2 makes fast strokes count
-                                 //       far more than slow returns, so direction is clear
-                                 //       (1 = straight proportional, softer)
-const SIDE_DEADZONE = 0.15;      // phone speed (m/s) ignored: hand drift and slow
-                                 //       moves don't count
-const SIDE_MEMORY = 0.4;         // seconds the phone-speed estimate takes to fade, so
-                                 //       sensor drift can't build up into a push
-const MAX_SIDE_SPEED = 6;        // cap on the shark's sideways speed (px/frame)
-const SIDE_FRICTION = 0.95;      // sideways glide: lower = stops sooner
-const SIDE_SHAKE_DIRECTION = 1;  // set to -1 if moving the phone left sends the shark right
-const SPRITE_LEAN = 0.05;        // how much the shark banks while drifting sideways
-const WALL_BOUNCE = 0;           // 0 = rests against walls/ceiling/floor, 0.5 = soft bounce
-const SPRITE_SIZE = 0.19;        // shark width as a fraction of the smaller stage side
-                                 //       (0.19 draws its pixels the same size as the owl's)
+const TILT_SENSITIVITY = 1 / 26; // how hard each degree of tilt pushes (bigger = snappier)
+const TILT_DEADZONE = 4;         // degrees of tilt ignored, so it hovers when you hold still
+const MAX_FORCE = 1.6;           // cap on the push, reached at ~45° of tilt
+const ACCELERATION = 0.2;        // how fast push becomes speed (bigger = more instant)
+const WATER_DRAG = 0.96;         // 0.9 = thick water, stops fast; 0.99 = glides on and on
+const MAX_SPEED = 5;             // top swimming speed (px/frame)
+const STOP_SPEED = 0.02;         // below this speed the shark comes to a full stop
+const TILT_DIRECTION_X = 1;      // set to -1 if tipping the right edge down sends it left
+const TILT_DIRECTION_Y = 1;      // set to -1 if tipping the top edge away sends it down
+const KEY_PUSH = 1;              // desktop: how hard the arrow keys push
+const SPRITE_SIZE = 0.3;         // shark width as a fraction of the smaller stage side
+                                 //       (was 0.19 — about 1.6x bigger now)
+const SPRITE_PITCH = 0.08;       // how much the nose tips up/down while swimming up/down
+const BOB_AMOUNT = 0.05;         // idle float bob, as a fraction of the shark's height
+const BOB_SPEED = 0.05;          // how fast it bobs
+const WALL_BOUNCE = 0;           // 0 = rests against the tank walls, 0.5 = soft bounce
 const STAGE_ASPECT = 16 / 9;     // the play area is always this shape (landscape)
 const FLOOR_FRACTION = 0.865;    // floor line as a fraction of stage height — the shark
-                                 // settles on the dark floor band's top edge and rests there
+                                 // can't swim below the dark floor band's top edge
 const ANIM_FPS = 8;              // frame loop speed, if the sheet ever gets more frames
 const TURN_SPEED = 0.3;          // sideways speed (px/frame) past which the shark turns
                                  //       to face the way it is moving
-const BUILD_TAG = '2026-12-08-sharkwp-a'; // bumped on every deploy (matches index.html ?v=)
+const BUILD_TAG = '2026-12-08-sharkwp-b'; // bumped on every deploy (matches index.html ?v=)
 // ======================================================================
 
 const SHEET_SPRITE = 'sharkboy.png';
@@ -63,7 +51,8 @@ let shark = null;
 let gotData = false; // true once motion sensor readings start arriving
 let rxDeg = 0;
 let ryDeg = 0;
-let shakeTimer = 0; // frames of lift left after the last shake pulse
+let baseRoll = null;  // the "level" pose, set on the first reading and on every tap
+let basePitch = null;
 
 // ----------------------------------------------------------------------
 //  SCREEN: keep it awake, insist on landscape, and spot a rotation lock
@@ -91,19 +80,32 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') keepScreenOn();
 });
 
-// Which way gravity points in the phone's own frame (unit vector, smoothed),
-// worked out from p5's rotationX/Y (beta/gamma):
+// Which way is up in the phone's own frame (unit vector, smoothed), worked
+// out from p5's rotationX/Y (beta/gamma):
 //   upX = along the short edge: near +/-1 when the phone is held sideways
 //   upY = along the long edge:  near +/-1 when it is held upright
+//   upZ = out of the screen:    near +1 when it lies flat, screen up
+// The shark's tilt control reads all three; the rotation-lock check uses X/Y.
 let upX = 0;
 let upY = 0;
+let upZ = 1;
+let upFresh = true; // the first reading is taken as-is instead of eased in
 
 function trackPhoneUp() {
-  if (!gotData) return;
+  if (!gotData) {
+    upFresh = true;
+    return;
+  }
   const b = rxDeg * Math.PI / 180;
   const g = ryDeg * Math.PI / 180;
-  upX = lerp(upX, -Math.cos(b) * Math.sin(g), 0.15);
-  upY = lerp(upY, Math.sin(b), 0.15);
+  const x = -Math.cos(b) * Math.sin(g);
+  const y = Math.sin(b);
+  const z = Math.cos(b) * Math.cos(g);
+  const k = upFresh ? 1 : 0.15;
+  upFresh = false;
+  upX = lerp(upX, x, k);
+  upY = lerp(upY, y, k);
+  upZ = lerp(upZ, z, k);
 }
 
 function isPortrait() {
@@ -192,58 +194,74 @@ function drawLockIcon(x, y, size) {
 }
 
 // ----------------------------------------------------------------------
-//  SIDE SHAKES: moving the phone left or right pushes the shark that way
+//  TILT: which way the phone is tipped, measured along the SCREEN's axes
 // ----------------------------------------------------------------------
-// The phone's own left-right speed is estimated by adding up its sideways
-// acceleration over time (fading over SIDE_MEMORY so drift can't build up).
-// A shake's two halves have opposite acceleration, but the FAST half has the
-// higher speed — and only speed past SIDE_DEADZONE pushes the shark, curved by
-// SIDE_CURVE — so quick strokes toward a side win clearly over slow returns.
-// p5 only exposes acceleration without gravity, and phones disagree on its
-// sign (some report every axis flipped), so this listens to devicemotion
-// itself: the gravity a phone reports (accelerationIncludingGravity minus
-// acceleration) is compared with the phone's up direction from beta/gamma,
-// which tells us whether to trust the sign or flip it.
-let phoneVel = 0;          // estimated phone speed along the screen, m/s (+ = right)
-let lastMotionAt = 0;
-let accelSign = 1;         // +1 if this phone reports motion the standard way, -1 if flipped
+// Two angles, both worked out from the up vector above so they hold up however
+// the phone is held (flat like a tray, upright like a picture, or in between)
+// and whichever way it was turned into landscape:
+//   roll  = how far the screen's right edge is raised (-90..90°)
+//   pitch = how far the screen is tipped back about its left-right line
+//           (0° = lying flat, 90° = upright facing you)
+// The shark moves by how far each angle has changed from the "level" pose.
 
-window.addEventListener('devicemotion', (e) => {
-  const a = e.acceleration;
-  if (!window.sensorsEnabled || !a || a.x === null || a.y === null) return;
-
-  // Real time between samples (the event's own interval is ms on some phones,
-  // seconds on others), capped so a pause can't turn into a huge step.
-  const now = performance.now();
-  const dt = Math.min(Math.max((now - lastMotionAt) / 1000, 0.005), 0.05);
-  lastMotionAt = now;
-
-  const g = e.accelerationIncludingGravity;
-  if (gotData && g && g.x !== null) {
-    const b = rxDeg * Math.PI / 180;
-    const c = ryDeg * Math.PI / 180;
-    const dot = (g.x - a.x) * (-Math.cos(b) * Math.sin(c))
-              + (g.y - a.y) * Math.sin(b)
-              + ((g.z || 0) - (a.z || 0)) * Math.cos(b) * Math.cos(c);
-    if (Math.abs(dot) > 4) accelSign = dot > 0 ? 1 : -1;
-  }
-
-  let h = screenRightAccel(a) * accelSign; // m/s², + = toward the screen's right edge
-  if (Math.abs(h) < 0.3) h = 0;            // sensor noise while holding still
-  phoneVel = (phoneVel + h * dt) * Math.exp(-dt / SIDE_MEMORY);
-});
-
-// The phone's acceleration along the screen's left-right axis, as the player
-// sees it (+ = toward the right edge of the screen). Which phone axis that is
-// depends on which way the phone was turned into landscape.
-function screenRightAccel(a) {
+// The screen's right and up directions in the phone's own frame. Which phone
+// axis that is depends on which way the phone was turned into landscape.
+function screenAxes() {
   let angle = typeof window.orientation === 'number' ? window.orientation
             : (screen.orientation ? screen.orientation.angle : 0);
   angle = ((angle % 360) + 360) % 360;
-  if (angle === 90) return -a.y;  // turned anticlockwise: phone top points left
-  if (angle === 270) return a.y;  // turned clockwise: phone top points right
-  if (angle === 180) return -a.x;
-  return a.x;
+  if (angle === 90) return { r: [0, -1, 0], u: [1, 0, 0] };  // turned anticlockwise
+  if (angle === 270) return { r: [0, 1, 0], u: [-1, 0, 0] }; // turned clockwise
+  if (angle === 180) return { r: [-1, 0, 0], u: [0, -1, 0] };
+  return { r: [1, 0, 0], u: [0, 1, 0] };
+}
+
+function tiltAngles() {
+  const a = screenAxes();
+  const ur = upX * a.r[0] + upY * a.r[1] + upZ * a.r[2];
+  const uu = upX * a.u[0] + upY * a.u[1] + upZ * a.u[2];
+  const len = Math.hypot(upX, upY, upZ) || 1;
+  return {
+    roll: degrees(Math.asin(constrain(ur / len, -1, 1))),
+    pitch: degrees(Math.atan2(uu, upZ))
+  };
+}
+
+// Take the current pose as level.
+function setLevel() {
+  const t = tiltAngles();
+  baseRoll = t.roll;
+  basePitch = t.pitch;
+}
+
+// Degrees past the deadzone, keeping the sign (no jump at the deadzone edge).
+function pastDeadzone(d) {
+  return Math.sign(d) * max(0, abs(d) - TILT_DEADZONE);
+}
+
+// The push on the shark this frame, in screen directions (+x right, +y down).
+function readInput() {
+  let x = 0;
+  let y = 0;
+
+  if (gotData && baseRoll !== null) {
+    const t = tiltAngles();
+    const dRoll = t.roll - baseRoll;                // + = right edge raised
+    const dPitch = normDeg(t.pitch - basePitch);    // - = top edge tipped down/away
+    x = -pastDeadzone(dRoll) * TILT_SENSITIVITY * TILT_DIRECTION_X;  // right edge down -> right
+    y = pastDeadzone(dPitch) * TILT_SENSITIVITY * TILT_DIRECTION_Y;  // top edge down -> up
+  }
+
+  if (keyIsDown(LEFT_ARROW)) x -= KEY_PUSH;  // desktop stand-ins for tilting
+  if (keyIsDown(RIGHT_ARROW)) x += KEY_PUSH;
+  if (keyIsDown(UP_ARROW)) y -= KEY_PUSH;
+  if (keyIsDown(DOWN_ARROW)) y += KEY_PUSH;
+
+  return { x: constrain(x, -MAX_FORCE, MAX_FORCE), y: constrain(y, -MAX_FORCE, MAX_FORCE) };
+}
+
+function normDeg(d) {
+  return ((d + 180) % 360 + 360) % 360 - 180;
 }
 
 async function setup() {
@@ -255,7 +273,6 @@ async function setup() {
   lockGestures();
   // Consent overlay: shows the sensor request once, disappears on tap.
   enableSensorTap('Tap to enable motion sensors');
-  setShakeThreshold(SHAKE_ACCEL); // p5's deviceShaken() uses the same feel knob
   if (window.isDesktop) showDesktopQr({ label: '' });
 
   const sheet = await loadSprite(SHEET_SPRITE);
@@ -305,9 +322,9 @@ function stageRect() {
   return { x: (width - w) / 2, y: (height - h) / 2, w: w, h: h };
 }
 
-// The floor line, in canvas px: the top edge of the dark floor band drawn in the
-// backdrop. The shark stops above it (never swims into the floor) and its shadow
-// is drawn on it — one helper so clamp and shadow can never drift apart.
+// The floor line, in canvas px: the top edge of the dark floor band drawn in
+// the backdrop. The shark stays above it and its shadow is drawn on it — one
+// helper so clamp and shadow can never drift apart.
 function floorY(s) {
   return s.y + s.h * FLOOR_FRACTION;
 }
@@ -317,8 +334,8 @@ function makeShark() {
   const size = min(s.w, s.h) * SPRITE_SIZE;
   const aspect = SHEET_FRAME.h / SHEET_FRAME.w; // 21 / 43 — long and flat
   shark = {
-    x: s.x + s.w / 2,    // start in the middle of the room
-    y: s.y + s.h * 0.45, // start mid-air — it drifts down to the floor on its own
+    x: s.x + s.w / 2,    // start in the middle of the tank
+    y: s.y + s.h * 0.45,
     vx: 0,
     vy: 0,
     facing: 1,           // 1 = facing right (as drawn), -1 = flipped to face left
@@ -327,6 +344,7 @@ function makeShark() {
   };
 }
 
+// Turning the phone swaps the screen's axes, so the level pose is taken again.
 function windowResized() {
   resizeCanvas(windowWidth, windowHeight);
   const s = stageRect();
@@ -334,10 +352,14 @@ function windowResized() {
   shark.h = shark.w * (SHEET_FRAME.h / SHEET_FRAME.w);
   shark.x = constrain(shark.x, s.x + shark.w / 2, s.x + s.w - shark.w / 2);
   shark.y = constrain(shark.y, s.y + shark.h / 2, floorY(s) - shark.h / 2);
+  if (gotData) setLevel();
 }
 
 function userSetupComplete() {
   gotData = false;
+  upFresh = true;
+  baseRoll = null;
+  basePitch = null;
   lockLandscape();
   keepScreenOn();
 }
@@ -355,51 +377,43 @@ function draw() {
   ryDeg = degrees(rotationY);
   trackSensorData();
   trackPhoneUp();
+  if (gotData && baseRoll === null) setLevel(); // first reading = level
 
-  // Portrait: freeze the room and ask for landscape (or for the rotation
+  // Portrait: freeze the tank and ask for landscape (or for the rotation
   // lock to be switched off) until the page turns sideways.
   if (isPortrait()) {
     shark.vx = 0;
+    shark.vy = 0;
     drawShadow(s);
     drawShark();
     drawRotatePrompt();
     return;
   }
 
-  trackShake();
-
-  // Side shakes: fast phone movement left/right pushes the shark that way, in
-  // proportion to how fast; then it glides to a stop.
-  const fast = abs(phoneVel) - SIDE_DEADZONE;
-  if (fast > 0) {
-    shark.vx += Math.sign(phoneVel) * Math.pow(fast, SIDE_CURVE) * SIDE_GAIN * SIDE_SHAKE_DIRECTION;
+  // Tilt pushes, the water slows it: speed settles where the two balance, so a
+  // small tip is a slow drift and a big tip a quick swim.
+  const t = readInput();
+  shark.vx = (shark.vx + t.x * ACCELERATION) * WATER_DRAG;
+  shark.vy = (shark.vy + t.y * ACCELERATION) * WATER_DRAG;
+  const speed = Math.hypot(shark.vx, shark.vy);
+  if (speed > MAX_SPEED) {
+    shark.vx *= MAX_SPEED / speed;
+    shark.vy *= MAX_SPEED / speed;
   }
-  if (keyIsDown(LEFT_ARROW)) shark.vx -= 0.4;  // desktop stand-in for side shakes
-  if (keyIsDown(RIGHT_ARROW)) shark.vx += 0.4;
-  shark.vx = constrain(shark.vx, -MAX_SIDE_SPEED, MAX_SIDE_SPEED) * SIDE_FRICTION;
-  if (abs(shark.vx) < 0.02) shark.vx = 0;
+  if (abs(shark.vx) < STOP_SPEED) shark.vx = 0;
+  if (abs(shark.vy) < STOP_SPEED) shark.vy = 0;
   shark.x += shark.vx;
-
-  // Turn to face the way it is swimming; keep the last facing while it drifts.
-  if (abs(shark.vx) > TURN_SPEED) shark.facing = Math.sign(shark.vx);
-
-  // Up = shaking, down = a slow sink back to the floor.
-  if (shakeTimer > 0) shakeTimer--;
-  if (shakeTimer > 0) shark.vy -= LIFT;
-  else shark.vy += GRAVITY;
-  if (keyIsDown(DOWN_ARROW)) shark.vy += 0.15; // desktop: speed up the descent
-  shark.vy = constrain(shark.vy, -MAX_CLIMB, MAX_FALL);
   shark.y += shark.vy;
-
   stopAtBounds(s);
 
-  drawClimbGauge(s);
+  // Turn to face the way it is swimming; keep the last facing while it hovers.
+  if (abs(shark.vx) > TURN_SPEED) shark.facing = Math.sign(shark.vx);
+
+  drawTiltGauge(s, t);
   drawShadow(s);
   drawShark();
 }
 
-// Rotation readings are still needed (for rotation-lock detection), just not
-// for movement.
 function trackSensorData() {
   if (!window.sensorsEnabled || gotData) return;
   if (abs(rxDeg) > 0.5 || abs(ryDeg) > 0.5 || abs(degrees(rotationZ)) > 0.5) {
@@ -407,29 +421,7 @@ function trackSensorData() {
   }
 }
 
-// Shake = climb. A firm shake of the phone keeps the lift timer topped up and
-// the shark rises; the moment shaking stops the timer runs out and gravity takes
-// over. Reads p5's own acceleration globals (user acceleration, no gravity).
-function trackShake() {
-  if (keyIsDown(UP_ARROW)) {
-    shakeTimer = SHAKE_HOLD; // desktop stand-in for shaking
-    return;
-  }
-  if (!window.sensorsEnabled) return;
-  const ax = accelerationX || 0;
-  const ay = accelerationY || 0;
-  const az = accelerationZ || 0;
-  if (sqrt(ax * ax + ay * ay + az * az) > SHAKE_ACCEL) shakeTimer = SHAKE_HOLD;
-}
-
-// p5-phone also fires this callback on its own shake detection — same timer,
-// so either path keeps the shark climbing.
-function deviceShaken() {
-  if (window.sensorsEnabled) shakeTimer = SHAKE_HOLD;
-}
-
-// Walls stop side drift, the stage top stops its climb, and the floor line
-// stops its fall so it never sinks into the floor band.
+// The tank walls, the surface and the floor line stop the shark.
 function stopAtBounds(s) {
   const hw = shark.w / 2;
   const hh = shark.h / 2;
@@ -449,32 +441,34 @@ function stopAtBounds(s) {
   }
 }
 
-// Wordless climb gauge (top-left): the dot rides up the line while the shark
-// climbs and sinks below the centre mark as it settles back down.
-function drawClimbGauge(s) {
+// Wordless tilt gauge (top-left): the dot slides inside the ring the way the
+// tilt is pushing the shark, and sits in the middle when the phone is level.
+function drawTiltGauge(s, t) {
   const cx = s.x + 30;
-  const cy = s.y + 34;
-  const span = 22;
+  const cy = s.y + 30;
+  const r = 18;
 
+  noFill();
   stroke(0, 0, 88, 60);
   strokeWeight(1);
-  line(cx, cy - span, cx, cy + span);
-  line(cx - 6, cy, cx + 6, cy);
+  circle(cx, cy, r * 2);
+  line(cx - 4, cy, cx + 4, cy);
+  line(cx, cy - 4, cx, cy + 4);
 
   noStroke();
   fill(0, 0, 95, 85);
-  circle(cx, cy + constrain(shark.vy / MAX_CLIMB, -1, 1) * span, 10); // vy < 0 = rising = up
+  circle(cx + (t.x / MAX_FORCE) * (r - 4), cy + (t.y / MAX_FORCE) * (r - 4), 8);
 }
 
 // The shark's shadow on the floor: shrinks and fades the higher it swims, so
-// altitude reads at a glance without any text.
+// depth reads at a glance without any text.
 function drawShadow(s) {
   const span = floorY(s) - s.y;
   const alt = span > 0 ? constrain((floorY(s) - shark.y) / span, 0, 1) : 0;
   const k = 1 - alt * 0.55;
   noStroke();
   fill(195, 70, 10, 40 * k); // dark tint on the teal floor
-  ellipse(shark.x, floorY(s), shark.w * 0.85 * k, shark.w * 0.18 * k);
+  ellipse(shark.x, floorY(s), shark.w * 0.85 * k, shark.w * 0.12 * k);
 }
 
 // Frames loop constantly (the shark is one frame for now).
@@ -484,10 +478,11 @@ function currentFrame() {
 }
 
 function drawShark() {
+  const bob = Math.sin(frameCount * BOB_SPEED) * shark.h * BOB_AMOUNT; // idle float
   push();
-  translate(shark.x, shark.y);
-  rotate(constrain(shark.vx * SPRITE_LEAN, -0.25, 0.25)); // banks into side drift
-  scale(shark.facing, 1);                                  // art faces right; flip for left
+  translate(shark.x, shark.y + bob);
+  rotate(constrain(shark.vy * SPRITE_PITCH * shark.facing, -0.35, 0.35)); // nose up when rising
+  scale(shark.facing, 1);                                                 // art faces right; flip for left
   const img = currentFrame();
   if (img) {
     image(img, -shark.w / 2, -shark.h / 2, shark.w, shark.h);
@@ -499,10 +494,14 @@ function drawShark() {
   pop();
 }
 
-// Taps only keep the screen awake and (on Android) push for landscape — there
-// is no tilt to re-centre and no direction to flip any more.
+// A tap makes the way the phone is held right now count as level (and keeps
+// the screen awake / pushes for landscape on Android).
 function mousePressed() {
   keepScreenOn();
-  if (isPortrait()) lockLandscape(); // Android: fullscreen + orientation lock need a tap
+  if (isPortrait()) {
+    lockLandscape(); // Android: fullscreen + orientation lock need a tap
+    return false;
+  }
+  if (window.sensorsEnabled && gotData) setLevel();
   return false;
 }

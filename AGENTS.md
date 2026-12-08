@@ -55,20 +55,25 @@ Seven independent programs:
 | owl v1 | `owlv1/` | `/owlv1/` | `owlplaytest2version1.png` | `owlV1TiltDir` |
 | cat working prototype | `catworkingprototype/` | `/catworkingprototype/` | `catqrworkingprototype.png` | `catWPTiltDir` |
 | owl working prototype | `owlworkingprototype/` | `/owlworkingprototype/` | `owlworkingprototype.png` | none (shake-only, no tilt to flip) |
-| shark working prototype | `sharkworkingprototype/` | `/sharkworkingprototype/` | `sharkworkingprototype.png` | none (shake-only, no tilt to flip) |
+| shark working prototype | `sharkworkingprototype/` | `/sharkworkingprototype/` | `sharkworkingprototype.png` | none (tilt directions are auto-detected; flip with `TILT_DIRECTION_X/Y` in code) |
 
 - **Working prototypes** (added 2026-12-06): cat WP was copied from cat v0, owl WP
   from owl v1, with identical feel. These are the copies to keep developing;
   v0 and v1 stay frozen as playtest references.
-- **Shark working prototype** (added 2026-12-08): a copy of the owl working
-  prototype at build `owlwp-f` (same shake-only feel, same SIDE SHAKES and
-  SCREEN blocks) with the art swapped: `sharkboy.png` (one 48×64 cell, shark
-  crop `{1,32,43,21}`, faces right) and `aquariumbackdropsprite.png` (320×180,
-  floor band at y=152 like the other rooms). Differences from the owl: the
-  shark flips to face its sideways motion (`facing`, `TURN_SPEED`),
-  `SPRITE_SIZE` 0.19 (same on-screen pixel size as the owl), a dark-teal
-  shadow, and frames are counted from the sheet width so extra 48px cells
-  would animate. No v0/v1 exists for the shark.
+- **Shark working prototype** (added 2026-12-08): started as a copy of the owl
+  working prototype (SCREEN block kept) with the art swapped: `sharkboy.png`
+  (one 48×64 cell, shark crop `{1,32,43,21}`, faces right) and
+  `aquariumbackdropsprite.png` (320×180, floor band at y=152 like the other
+  rooms). Since build `sharkwp-b` its control is **tilt-to-float, not the
+  owl's shake**: tip the phone any way and the shark drifts that way in both
+  axes (marble-on-a-tray: right edge down → right, top edge down/away → up),
+  water drag (`WATER_DRAG`) makes it floaty, no gravity. TILT block: roll and
+  pitch are measured on the screen's own axes from the beta/gamma up vector
+  (`screenAxes()` maps by `window.orientation`), so it works held flat or
+  upright and in either landscape direction; the first reading and every tap
+  set "level". It flips to face its sideways motion, tips its nose with
+  vertical speed, bobs gently, and a small wordless tilt gauge sits top-left.
+  `SPRITE_SIZE` 0.3. No v0/v1 exists for the shark.
 - **Default target:** when the user asks for an update without naming a
   version, apply it to **all working prototypes** (`catworkingprototype/`,
   `owlworkingprototype/`, `sharkworkingprototype/`) and regenerate their QRs.
