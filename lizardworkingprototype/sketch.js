@@ -23,15 +23,14 @@ const TALK_MS = 700;             // ...then frame 3 this long (or until the fing
 const CLOSE_MS = 120;            // ...then frame 2 this long on the way out, then walk
 const TOUCH_PAD = 0.3;           // extra touch area around the lizard, as a fraction
                                  //       of its width, so it is easy to hit
-const START_GAP = 12;            // px between the floor line and the lizard's feet
-                                 //       (same as the cat, so it stands on the carpet)
 const SPRITE_SIZE = 0.13;        // lizard width as a fraction of the smaller stage side
                                  //       (0.13 draws its pixels the same size as the cat's)
 const STAGE_ASPECT = 16 / 9;     // the play area is always this shape (landscape)
-const FLOOR_FRACTION = 0.865;    // floor line as a fraction of stage height from the top —
-                                 // starts from the backdrop art (y=152/180 = 0.844, the top
-                                 // edge of the red carpet), nudged slightly below the art line
-const BUILD_TAG = '2026-12-08-lizardwp-b'; // not drawn on screen, but bumped on every
+const FEET_Y = 156;              // where the robe's hem stands, in backdrop pixels down
+                                 //       from the top (the carpet's top edge is 152, the
+                                 //       furniture stands at ~156-158). Bigger = lower.
+                                 //       Was ~150, which left it floating just above.
+const BUILD_TAG = '2026-12-08-lizardwp-c'; // not drawn on screen, but bumped on every
                                   // deploy so the repo always says which build is live
                                   // (matches index.html ?v=)
 // ======================================================================
@@ -190,6 +189,7 @@ async function setup() {
   lockLandscape();
   keepScreenOn();
   createCanvas(windowWidth, windowHeight);
+  blockLongPress();
   colorMode(HSB, 360, 100, 100, 100);
   noSmooth();
   lockGestures();
@@ -202,6 +202,17 @@ async function setup() {
   frames = [sheetFrame(sheet, 0), sheetFrame(sheet, 1), sheetFrame(sheet, 2)];
   backdrop = await loadSprite(BACKDROP_SPRITE);
   makeLizard();
+}
+
+// Holding a finger down must not turn into "select text / copy" (iPhone) or a
+// long-press menu. index.html switches selection and callouts off in CSS; this
+// also cancels the touch's default action on the canvas itself. p5 reads
+// pointer events, which still arrive, so touching the lizard keeps working.
+// The consent overlay is its own element, so its tap is untouched.
+function blockLongPress() {
+  document.addEventListener('selectstart', (e) => e.preventDefault());
+  const el = document.querySelector('canvas');
+  if (el) el.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
 }
 
 // Landscape lock. orientation.lock() only sticks while fullscreen, and Chrome
@@ -243,11 +254,11 @@ function stageRect() {
   return { x: (width - w) / 2, y: (height - h) / 2, w: w, h: h };
 }
 
-// The floor line, in canvas px: the top edge of the red carpet drawn in the
-// backdrop. The lizard's feet and its shadow both go through here so they can
-// never drift apart.
+// The line the lizard stands on, in canvas px (FEET_Y measured on the 180px-tall
+// backdrop, so it lands on the same spot of the carpet on every screen). The
+// lizard's feet and its shadow both go through here so they can never drift apart.
 function floorY(s) {
-  return s.y + s.h * FLOOR_FRACTION;
+  return s.y + s.h * (FEET_Y / 180);
 }
 
 function makeLizard() {
@@ -265,7 +276,7 @@ function makeLizard() {
 }
 
 function placeOnFloor(s) {
-  lizard.y = floorY(s) - lizard.h / 2 - START_GAP;
+  lizard.y = floorY(s) - lizard.h / 2;
 }
 
 function windowResized() {

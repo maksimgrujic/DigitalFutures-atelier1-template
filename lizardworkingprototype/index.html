@@ -11,6 +11,15 @@
       overflow: hidden;
       background: #141414;
     }
+    /* Holding a finger on the lizard must not make the phone select the page,
+       show the magnifier or offer "Copy" / "Save Image". */
+    html, body, canvas {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-user-drag: none;
+    }
   </style>
 
   <!-- p5.js 2.x -->
@@ -20,6 +29,6 @@
   <script src="https://cdn.jsdelivr.net/npm/p5-phone@1.15.0/dist/p5-phone.min.js"></script>
 </head>
 <body>
-  <script src="sketch.js?v=20261208-lizardwp-b"></script>
+  <script src="sketch.js?v=20261208-lizardwp-c"></script>
 </body>
 </html>

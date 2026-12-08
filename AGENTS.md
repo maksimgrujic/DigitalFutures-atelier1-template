@@ -82,7 +82,12 @@ Eight independent programs:
   `lizardwizard.png` (three 48×64 cells, crop `{14,9,23,42}`, faces right) and
   `observatoryroombackdrop.png` (320×180, red carpet top at y=152).
   `SPRITE_SIZE` 0.13 (same on-screen pixel size as the cat), dark carpet
-  shadow. Since build `lizardwp-b` there is **no tilt**: it walks back and
+  shadow. Its hem stands at `FEET_Y` 156 backdrop px (since `lizardwp-c`;
+  the cat-style floor line left it ~2 px above the carpet, which the user
+  found too high). `lizardwp-c` also blocks long-press selection/callouts
+  (CSS `user-select`/`-webkit-touch-callout: none` in `index.html`, plus
+  `blockLongPress()` cancelling `selectstart` and canvas `touchstart`; p5
+  still gets the pointer events). Since build `lizardwp-b` there is **no tilt**: it walks back and
   forth along the floor on its own (`WALK_SPEED`, turns at the walls, small
   step bob `WALK_BOB`) and only walks while on frame 1. Touching it (hit box
   padded by `TOUCH_PAD`) runs frame 2 (`OPEN_MS`) → frame 3 (`TALK_MS`, or
