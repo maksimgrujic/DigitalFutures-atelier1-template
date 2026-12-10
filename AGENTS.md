@@ -55,7 +55,7 @@ Eight independent programs:
 | owl v0 | `playtest2/` | `/playtest2/` | `owlplaytest2version0.png` | `owlTiltDir` |
 | cat v1 | `catv1/` | `/catv1/` | `catqrplaytest2version1.png` | `catV1TiltDir` |
 | owl v1 | `owlv1/` | `/owlv1/` | `owlplaytest2version1.png` | `owlV1TiltDir` |
-| cat working prototype | `catworkingprototype/` | `/catworkingprototype/` | `catqrworkingprototype.png` | `catWPTiltDir` |
+| cat working prototype | `catworkingprototype/` | `/catworkingprototype/` | `catqrworkingprototype.png` | none (tilt is gravity-based since `catwp-c`; the old `catWPTiltDir` key is unused) |
 | owl working prototype | `owlworkingprototype/` | `/owlworkingprototype/` | `owlworkingprototype.png` | none (shake-only, no tilt to flip) |
 | shark working prototype | `sharkworkingprototype/` | `/sharkworkingprototype/` | `sharkworkingprototype.png` | none (tilt directions are auto-detected; flip with `TILT_DIRECTION_X/Y` in code) |
 | lizard wizard working prototype | `lizardworkingprototype/` | `/lizardworkingprototype/` | `lizardworkingprototype.png` | none (no tilt since `lizardwp-b`; the old `lizardWPTiltDir` key is unused) |
@@ -63,6 +63,16 @@ Eight independent programs:
 - **Working prototypes** (added 2026-12-06): cat WP was copied from cat v0, owl WP
   from owl v1, with identical feel. These are the copies to keep developing;
   v0 and v1 stay frozen as playtest references.
+- **Cat working prototype tilt** (since `catwp-c`, 2026-12-09): no direction
+  arrow, no flip button, no tap-to-recentre. `tiltRoll()` measures how far the
+  screen's right edge is raised against real gravity, from the beta/gamma up
+  vector projected on the screen's right axis (`screenRight()`, picked by
+  `window.orientation` exactly like the shark's `screenAxes()`), so the cat
+  always slides downhill (right edge down → right) in either landscape
+  direction, held flat, upright or leaning past upright. 0 is true level, so
+  there is no calibration; `TILT_DEADZONE` 4° and the old feel constants are
+  unchanged. `TILT_DIRECTION` = -1 would reverse it for every phone. The faint
+  level line in the middle of the room stays as the only tilt cue.
 - **Shark working prototype** (added 2026-12-08): started as a copy of the owl
   working prototype (SCREEN block kept) with the art swapped: `sharkboy.png`
   (one 48×64 cell, shark crop `{1,32,43,21}`, faces right) and

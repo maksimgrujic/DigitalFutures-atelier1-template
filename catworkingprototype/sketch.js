@@ -4,15 +4,15 @@
 //  this folder freely; cat v0 and cat v1 must stay unchanged.
 //  Added since the copy: screen wake lock, a pause card while the page is
 //  portrait, and rotation-lock detection (see the SCREEN block below).
+//  2026-12-09: tilt now always slides the cat downhill — tip the right edge
+//  down and it goes right — measured against real gravity along the screen's
+//  own left-right edge (see the TILT block), so it no longer reverses when the
+//  phone is turned the other way round or leans past upright. The direction
+//  arrow, flip button and tap-to-recentre were removed with it.
 // ======================================================================
-const TILT_AXIS = 'auto';        // 'auto' = measure across whichever phone axis is
-                                 //       horizontal on screen, or force 'Y' / 'X'
-const TILT_DIRECTION_Y = -1;     // starting direction in landscape (phone Y axis)
-const TILT_DIRECTION_X = 1;      // starting direction in portrait (phone X axis)
-const DIR_VERSION = 3;           // bump this whenever the two defaults above change,
-                                 // so stale saved flips from older builds are ignored
+const TILT_DIRECTION = 1;        // safety switch only: -1 would reverse every phone
 const TILT_SENSITIVITY = 1 / 26; // how hard each degree of tilt pushes (bigger = snappier)
-const TILT_DEADZONE = 4;         // degrees of tilt ignored, stops drift when holding still
+const TILT_DEADZONE = 4;         // degrees off level ignored, so it rests when held level
 const MAX_FORCE = 1.6;           // cap on push per frame, keeps the cat from teleporting
 const ACCELERATION = 0.16;       // how fast push becomes speed (bigger = more instant)
 const FRICTION = 0.96;           // 0.8 = stops fast / sticky floor, 0.99 = slippery ice
@@ -28,7 +28,7 @@ const FLOOR_FRACTION = 0.865;    // floor line as a fraction of stage height fro
                                  // edge of the green band), nudged slightly below the art line
 const MOTION_THRESHOLD = 1.0;    // speed (px/frame) where idle switches to the In Motion sprite
 const WALL_TOUCH_SPEED = 1.0;    // speed below this while at a wall shows the Squashed sprite
-const BUILD_TAG = '2026-12-06-catwp-b'; // not drawn on screen any more, but bumped on every
+const BUILD_TAG = '2026-12-09-catwp-c'; // not drawn on screen any more, but bumped on every
                                   // deploy so the repo always says which build is live
                                   // (matches index.html ?v=)
 // ======================================================================
@@ -45,41 +45,9 @@ let backdrop = null;
 let sprites = { idle: null, motion: null, squash: null };
 let cat = null;
 
-let baseX = null;
-let baseY = null;
 let gotData = false;
 let rxDeg = 0;
 let ryDeg = 0;
-// One direction setting per measured axis. A saved flip is only honoured if it
-// was saved at the current DIR_VERSION — old builds can't haunt the new one.
-let tiltDirs = { Y: TILT_DIRECTION_Y, X: TILT_DIRECTION_X };
-
-function loadTiltDirs() {
-  try {
-    const s = JSON.parse(localStorage.getItem('catWPTiltDir'));
-    if (s && s.v === DIR_VERSION) {
-      if (s.Y === 1 || s.Y === -1) tiltDirs.Y = s.Y;
-      if (s.X === 1 || s.X === -1) tiltDirs.X = s.X;
-    }
-  } catch (e) {}
-}
-
-function flipTiltDir() {
-  const axis = axisInUse();
-  tiltDirs[axis] = -tiltDirs[axis];
-  try {
-    localStorage.setItem(
-      'catWPTiltDir', // own key: never shares a flip with cat v0 or v1
-      JSON.stringify({ v: DIR_VERSION, Y: tiltDirs.Y, X: tiltDirs.X })
-    );
-  } catch (e) {}
-}
-
-function tiltDir() {
-  return tiltDirs[axisInUse()];
-}
-
-loadTiltDirs();
 
 // ----------------------------------------------------------------------
 //  SCREEN: keep it awake, insist on landscape, and spot a rotation lock
@@ -107,19 +75,29 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') keepScreenOn();
 });
 
-// Which way gravity points in the phone's own frame (unit vector, smoothed),
-// worked out from p5's rotationX/Y (beta/gamma):
+// Which way is up in the phone's own frame (unit vector, smoothed), worked
+// out from p5's rotationX/Y (beta/gamma):
 //   upX = along the short edge: near +/-1 when the phone is held sideways
 //   upY = along the long edge:  near +/-1 when it is held upright
+//   upZ = out of the screen:    near +1 when it lies flat, screen up
+// The tilt reads all three; the rotation-lock check uses X/Y.
 let upX = 0;
 let upY = 0;
+let upZ = 1;
+let upFresh = true; // the first reading is taken as-is instead of eased in
 
 function trackPhoneUp() {
-  if (!gotData) return;
+  if (!gotData) {
+    upFresh = true;
+    return;
+  }
   const b = rxDeg * Math.PI / 180;
   const g = ryDeg * Math.PI / 180;
-  upX = lerp(upX, -Math.cos(b) * Math.sin(g), 0.15);
-  upY = lerp(upY, Math.sin(b), 0.15);
+  const k = upFresh ? 1 : 0.15;
+  upFresh = false;
+  upX = lerp(upX, -Math.cos(b) * Math.sin(g), k);
+  upY = lerp(upY, Math.sin(b), k);
+  upZ = lerp(upZ, Math.cos(b) * Math.cos(g), k);
 }
 
 function isPortrait() {
@@ -205,6 +183,38 @@ function drawLockIcon(x, y, size) {
            ex - Math.cos(a1) * h * 0.6, ey - Math.sin(a1) * h * 0.6);
   rect(-size * 0.2, -size * 0.06, size * 0.4, size * 0.3, size * 0.05); // body
   pop();
+}
+
+// ----------------------------------------------------------------------
+//  TILT: how far the screen's right edge is tipped, against real gravity
+// ----------------------------------------------------------------------
+// The old version read one raw phone angle (beta) with a fixed sign. That
+// sign is only right for one of the two ways a phone can be turned sideways,
+// and beta also flips meaning once the phone leans past upright — hence the
+// wrong-way slides and the flip button. Instead, this measures the tilt along
+// the screen's own left-right edge from the up vector above, picking that edge
+// by which way the phone was turned into landscape. It reads the same whether
+// the phone is held flat, upright or anywhere between, and 0 always means
+// truly level, so no calibration tap is needed.
+
+// The screen's right-hand direction in the phone's own frame.
+function screenRight() {
+  let angle = typeof window.orientation === 'number' ? window.orientation
+            : (screen.orientation ? screen.orientation.angle : 0);
+  angle = ((angle % 360) + 360) % 360;
+  if (angle === 90) return [0, -1, 0];  // turned anticlockwise: phone top points left
+  if (angle === 270) return [0, 1, 0];  // turned clockwise: phone top points right
+  if (angle === 180) return [-1, 0, 0];
+  return [1, 0, 0];
+}
+
+// Degrees the screen's right edge is raised above level (-90..90): negative =
+// right edge lower = the cat slides right.
+function tiltRoll() {
+  const r = screenRight();
+  const len = Math.hypot(upX, upY, upZ) || 1;
+  const ur = (upX * r[0] + upY * r[1] + upZ * r[2]) / len;
+  return degrees(Math.asin(constrain(ur, -1, 1)));
 }
 
 async function setup() {
@@ -295,16 +305,11 @@ function windowResized() {
   cat.h = cat.w * (sprites.idle ? sprites.idle.height / sprites.idle.width : 1);
   cat.x = constrain(cat.x, s.x + cat.w / 2, s.x + s.w - cat.w / 2);
   cat.y = constrain(cat.y, s.y + cat.h / 2, floorY(s) - cat.h / 2);
-  if (gotData) {
-    baseX = degrees(rotationX);
-    baseY = degrees(rotationY);
-  }
 }
 
 function userSetupComplete() {
   gotData = false;
-  baseX = null;
-  baseY = null;
+  upFresh = true;
   lockLandscape();
   keepScreenOn();
 }
@@ -345,41 +350,26 @@ function draw() {
 
   drawTiltGauge(s);
   drawCat();
-  drawHud(s);
 }
 
 function trackSensorData() {
   if (!window.sensorsEnabled || gotData) return;
   if (abs(rxDeg) > 0.5 || abs(ryDeg) > 0.5 || abs(degrees(rotationZ)) > 0.5) {
     gotData = true;
-    baseX = rxDeg;
-    baseY = ryDeg;
   }
 }
 
-// Landscape: the phone's long (Y) axis lies horizontal on screen.
-// Portrait: the phone's short (X) axis lies horizontal on screen.
-function axisInUse() {
-  if (TILT_AXIS === 'Y' || TILT_AXIS === 'X') return TILT_AXIS;
-  return width > height ? 'Y' : 'X';
-}
-
-// Delta, in degrees, from the neutral pose = gravity along the screen's horizontal axis.
-function tiltDelta() {
-  if (baseX === null) return 0;
-  return axisInUse() === 'Y' ? normDeg(rxDeg - baseX) : normDeg(ryDeg - baseY);
+// Downhill push in degrees: + = the screen's right edge is lower (slide right).
+function tiltPush() {
+  return gotData ? -tiltRoll() * TILT_DIRECTION : 0;
 }
 
 function readInput() {
   let x = 0;
   let y = 0;
 
-  const d = tiltDelta();
-  if (abs(d) > TILT_DEADZONE) {
-    const push = d * TILT_SENSITIVITY * tiltDir();
-    if (axisInUse() === 'Y') x += push;
-    else y += push;
-  }
+  const d = tiltPush();
+  if (abs(d) > TILT_DEADZONE) x += d * TILT_SENSITIVITY;
 
   if (keyIsDown(LEFT_ARROW)) x -= KEY_PUSH;
   if (keyIsDown(RIGHT_ARROW)) x += KEY_PUSH;
@@ -387,10 +377,6 @@ function readInput() {
   if (keyIsDown(DOWN_ARROW)) y += KEY_PUSH;
 
   return { x: constrain(x, -MAX_FORCE, MAX_FORCE), y: constrain(y, -MAX_FORCE, MAX_FORCE) };
-}
-
-function normDeg(d) {
-  return ((d + 180) % 360 + 360) % 360 - 180;
 }
 
 function stopAtWalls(s) {
@@ -417,9 +403,11 @@ function stopAtWalls(s) {
   }
 }
 
+// Faint level line in the middle of the room: the dot rolls the way the cat is
+// being pushed, like a spirit level, and sits centred when the phone is level.
 function drawTiltGauge(s) {
-  if (baseX === null) return;
-  const d = constrain(tiltDelta() * tiltDir(), -45, 45);
+  if (!gotData) return;
+  const d = constrain(tiltPush(), -45, 45);
   const cx = s.x + s.w / 2;
   const cy = s.y + s.h / 2;
   const span = 60;
@@ -427,17 +415,10 @@ function drawTiltGauge(s) {
   stroke(0, 0, 88, 60);
   strokeWeight(1);
   noFill();
-  if (axisInUse() === 'Y') {
-    line(cx - span, cy, cx + span, cy);
-    noStroke();
-    fill(0, 0, 95, 85);
-    circle(cx + (d / 45) * span, cy, 12);
-  } else {
-    line(cx, cy - span, cx, cy + span);
-    noStroke();
-    fill(0, 0, 95, 85);
-    circle(cx, cy + (d / 45) * span, 12);
-  }
+  line(cx - span, cy, cx + span, cy);
+  noStroke();
+  fill(0, 0, 95, 85);
+  circle(cx + (d / 45) * span, cy, 12);
 }
 
 function catSpeed() {
@@ -476,71 +457,10 @@ function drawCat() {
   pop();
 }
 
-function flipButtonRect(s) {
-  return { x: s.x + s.w - 106, y: s.y + 8, w: 98, h: 30 };
-}
-
-// The only direction cue on screen: a drawn arrow (no words) showing which
-// way a tilt pushes the cat.
-function drawDirArrow(s) {
-  const dir = tiltDir();
-  const cx = s.x + 46;
-  const cy = s.y + 26;
-  const half = 26;
-  const head = 16;
-
-  stroke(0, 0, 95);
-  strokeWeight(5);
-  line(cx - dir * half, cy, cx + dir * half, cy);
-
-  noStroke();
-  fill(0, 0, 95);
-  const tip = cx + dir * half;
-  triangle(tip, cy, tip - dir * head, cy - head * 0.7, tip - dir * head, cy + head * 0.7);
-}
-
-function drawHud(s) {
-  drawDirArrow(s);
-  drawFlipButton(s);
-}
-
-// Swap button drawn as two opposed arrows — no words anywhere on screen.
-function drawFlipButton(s) {
-  const b = flipButtonRect(s);
-  const cx = b.x + b.w / 2;
-  const half = 26;
-  const head = 8;
-
-  noStroke();
-  fill(0, 0, 20, 60);
-  rect(b.x, b.y, b.w, b.h, 8);
-
-  stroke(0, 0, 95);
-  strokeWeight(2.5);
-  for (const dir of [1, -1]) {
-    const y = b.y + (dir > 0 ? 11 : 19);
-    line(cx - dir * half, y, cx + dir * half, y);
-    const tip = cx + dir * half;
-    line(tip, y, tip - dir * head, y - 5);
-    line(tip, y, tip - dir * head, y + 5);
-  }
-}
-
 function mousePressed() {
   keepScreenOn();
   if (isPortrait()) {
     lockLandscape(); // Android: fullscreen + orientation lock need a tap
-    return false;
   }
-  if (window.sensorsEnabled && gotData) {
-    const s = stageRect();
-    const b = flipButtonRect(s);
-    if (mouseX >= b.x && mouseX <= b.x + b.w && mouseY >= b.y && mouseY <= b.y + b.h) {
-      flipTiltDir();
-      return false;
-    }
-    baseX = rxDeg;
-    baseY = ryDeg;
-  }
-  return false;
+  return false; // taps do nothing else: no flip button, no recentring
 }
