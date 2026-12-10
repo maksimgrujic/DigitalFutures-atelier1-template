@@ -8,7 +8,9 @@
 //  you are holding the phone count as level.
 //  Started 2026-12-08 as a copy of the owl working prototype with the art
 //  swapped (sharkboy.png, aquariumbackdropsprite.png); the owl's shake controls
-//  were then replaced with this tilt control. Edit this folder freely; the owl
+//  were then replaced with this tilt control. 2026-12-09: new 3-frame swimming
+//  shark (loops nonstop) and new aquarium backdrop, with aquariumfilter.png
+//  laid over the whole scene as a water tint. Edit this folder freely; the owl
 //  working prototype is a separate program.
 // ======================================================================
 const TILT_SENSITIVITY = 1 / 26; // how hard each degree of tilt pushes (bigger = snappier)
@@ -30,21 +32,25 @@ const WALL_BOUNCE = 0;           // 0 = rests against the tank walls, 0.5 = soft
 const STAGE_ASPECT = 16 / 9;     // the play area is always this shape (landscape)
 const FLOOR_FRACTION = 0.865;    // floor line as a fraction of stage height — the shark
                                  // can't swim below the dark floor band's top edge
-const ANIM_FPS = 8;              // frame loop speed, if the sheet ever gets more frames
+const ANIM_FPS = 8;              // swim loop speed — all 3 frames cycle nonstop, moving or not
 const TURN_SPEED = 0.3;          // sideways speed (px/frame) past which the shark turns
                                  //       to face the way it is moving
-const BUILD_TAG = '2026-12-08-sharkwp-b'; // bumped on every deploy (matches index.html ?v=)
+const BUILD_TAG = '2026-12-09-sharkwp-c'; // bumped on every deploy (matches index.html ?v=)
 // ======================================================================
 
 const SHEET_SPRITE = 'sharkboy.png';
-// A single 48x64 cell for now; the shark sits in x 1..43, y 32..52 and faces
-// right. Extra 48px cells added to the right of the sheet (same crop box)
-// would be picked up and looped automatically.
+// One strip of three 48x64 swim frames, every one inside the same crop box in
+// its cell (x 1..43, y 29..52 — frame 1's lower fin reaches the bottom row),
+// facing right. Every cell on the sheet is picked up and looped.
 const SHEET_CELL_W = 48;
-const SHEET_FRAME = { x: 1, y: 32, w: 43, h: 21 };
+const SHEET_FRAME = { x: 1, y: 29, w: 43, h: 24 };
 const BACKDROP_SPRITE = 'aquariumbackdropsprite.png';
+// Full-room water tint (320x180, see-through teal), drawn over the backdrop,
+// the shadow and the shark; only the tilt gauge and the rotate card sit above it.
+const FILTER_SPRITE = 'aquariumfilter.png';
 
 let backdrop = null;
+let filterImg = null;
 let frames = [];
 let shark = null;
 
@@ -280,6 +286,7 @@ async function setup() {
   frames = [];
   for (let i = 0; i < cells; i++) frames.push(sheetFrame(sheet, i));
   backdrop = await loadSprite(BACKDROP_SPRITE);
+  filterImg = await loadSprite(FILTER_SPRITE);
   makeShark();
 }
 
@@ -332,7 +339,7 @@ function floorY(s) {
 function makeShark() {
   const s = stageRect();
   const size = min(s.w, s.h) * SPRITE_SIZE;
-  const aspect = SHEET_FRAME.h / SHEET_FRAME.w; // 21 / 43 — long and flat
+  const aspect = SHEET_FRAME.h / SHEET_FRAME.w; // 24 / 43 — long and flat
   shark = {
     x: s.x + s.w / 2,    // start in the middle of the tank
     y: s.y + s.h * 0.45,
@@ -386,6 +393,7 @@ function draw() {
     shark.vy = 0;
     drawShadow(s);
     drawShark();
+    drawFilter(s);
     drawRotatePrompt();
     return;
   }
@@ -409,9 +417,15 @@ function draw() {
   // Turn to face the way it is swimming; keep the last facing while it hovers.
   if (abs(shark.vx) > TURN_SPEED) shark.facing = Math.sign(shark.vx);
 
-  drawTiltGauge(s, t);
   drawShadow(s);
   drawShark();
+  drawFilter(s);
+  drawTiltGauge(s, t);
+}
+
+// The water tint over the whole room, same size and place as the backdrop.
+function drawFilter(s) {
+  if (filterImg) image(filterImg, s.x, s.y, s.w, s.h);
 }
 
 function trackSensorData() {
@@ -471,7 +485,7 @@ function drawShadow(s) {
   ellipse(shark.x, floorY(s), shark.w * 0.85 * k, shark.w * 0.12 * k);
 }
 
-// Frames loop constantly (the shark is one frame for now).
+// The swim frames loop constantly, whether the shark is moving or hovering.
 function currentFrame() {
   if (!frames.length) return null;
   return frames[floor(frameCount / (60 / ANIM_FPS)) % frames.length];

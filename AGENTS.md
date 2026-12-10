@@ -77,6 +77,12 @@ Eight independent programs:
   set "level". It flips to face its sideways motion, tips its nose with
   vertical speed, bobs gently, and a small wordless tilt gauge sits top-left.
   `SPRITE_SIZE` 0.3. No v0/v1 exists for the shark.
+  Since `sharkwp-c` (2026-12-09) the user's new art is in: `sharkboy.png` is
+  three 48×64 swim frames (crop `{1,29,43,24}`) that loop nonstop at
+  `ANIM_FPS` 8, a new `aquariumbackdropsprite.png` (coral + chest, floor still
+  y=152), and `aquariumfilter.png` (320×180 flat teal at ~25% alpha) drawn by
+  `drawFilter()` over backdrop, shadow and shark — only the tilt gauge and
+  the rotate card sit above it.
 - **Lizard wizard working prototype** (added 2026-12-08): started as a copy
   of the cat working prototype (SCREEN block kept) with the art swapped:
   `lizardwizard.png` (three 48×64 cells, crop `{14,9,23,42}`, faces right) and
