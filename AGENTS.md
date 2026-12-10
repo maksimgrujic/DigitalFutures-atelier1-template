@@ -71,8 +71,8 @@ Eight independent programs:
   always slides downhill (right edge down → right) in either landscape
   direction, held flat, upright or leaning past upright. 0 is true level, so
   there is no calibration; `TILT_DEADZONE` 4° and the old feel constants are
-  unchanged. `TILT_DIRECTION` = -1 would reverse it for every phone. The faint
-  level line in the middle of the room stays as the only tilt cue.
+  unchanged. `TILT_DIRECTION` = -1 would reverse it for every phone. A small
+  level line in the top-left corner (since `catwp-d`) is the only tilt cue.
 - **Shark working prototype** (added 2026-12-08): started as a copy of the owl
   working prototype (SCREEN block kept) with the art swapped: `sharkboy.png`
   (one 48×64 cell, shark crop `{1,32,43,21}`, faces right) and

@@ -8,7 +8,8 @@
 //  down and it goes right — measured against real gravity along the screen's
 //  own left-right edge (see the TILT block), so it no longer reverses when the
 //  phone is turned the other way round or leans past upright. The direction
-//  arrow, flip button and tap-to-recentre were removed with it.
+//  arrow, flip button and tap-to-recentre were removed with it. The level
+//  gauge is now a small line in the top-left corner (catwp-d).
 // ======================================================================
 const TILT_DIRECTION = 1;        // safety switch only: -1 would reverse every phone
 const TILT_SENSITIVITY = 1 / 26; // how hard each degree of tilt pushes (bigger = snappier)
@@ -28,7 +29,7 @@ const FLOOR_FRACTION = 0.865;    // floor line as a fraction of stage height fro
                                  // edge of the green band), nudged slightly below the art line
 const MOTION_THRESHOLD = 1.0;    // speed (px/frame) where idle switches to the In Motion sprite
 const WALL_TOUCH_SPEED = 1.0;    // speed below this while at a wall shows the Squashed sprite
-const BUILD_TAG = '2026-12-09-catwp-c'; // not drawn on screen any more, but bumped on every
+const BUILD_TAG = '2026-12-09-catwp-d'; // not drawn on screen any more, but bumped on every
                                   // deploy so the repo always says which build is live
                                   // (matches index.html ?v=)
 // ======================================================================
@@ -348,8 +349,8 @@ function draw() {
 
   if (abs(cat.vx) > 0.3) cat.dir = cat.vx > 0 ? 1 : -1;
 
-  drawTiltGauge(s);
   drawCat();
+  drawTiltGauge(s); // after the cat so the corner gauge is never covered
 }
 
 function trackSensorData() {
@@ -403,22 +404,24 @@ function stopAtWalls(s) {
   }
 }
 
-// Faint level line in the middle of the room: the dot rolls the way the cat is
-// being pushed, like a spirit level, and sits centred when the phone is level.
+// Small level line in the top-left corner: the dot rolls the way the cat is
+// being pushed, like a spirit level, and sits on the centre tick when the
+// phone is level.
 function drawTiltGauge(s) {
   if (!gotData) return;
   const d = constrain(tiltPush(), -45, 45);
-  const cx = s.x + s.w / 2;
-  const cy = s.y + s.h / 2;
-  const span = 60;
+  const span = 18;           // half the line's length
+  const cx = s.x + 14 + span;
+  const cy = s.y + 18;
 
   stroke(0, 0, 88, 60);
   strokeWeight(1);
   noFill();
   line(cx - span, cy, cx + span, cy);
+  line(cx, cy - 3, cx, cy + 3); // level mark
   noStroke();
   fill(0, 0, 95, 85);
-  circle(cx + (d / 45) * span, cy, 12);
+  circle(cx + (d / 45) * span, cy, 7);
 }
 
 function catSpeed() {
